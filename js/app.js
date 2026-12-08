@@ -1,9 +1,9 @@
 // PuriPop! Booth — Main Application Controller
-import { sound } from './sound.js?v=112';
-import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=112';
-import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=112';
-import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=112';
-import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo } from './canvasRenderer.js?v=112';
+import { sound } from './sound.js?v=113';
+import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=113';
+import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=113';
+import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=113';
+import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=113';
 
 const ADMIN_PIN = '1234';
 
@@ -37,6 +37,11 @@ const state = {
   stickerCategory: 'all',
   selectedStickerId: null,
   lastExportDataUrl: null,
+  doodleActive: false,
+  doodleBrush: 'neon',
+  doodleColor: '#FF5C98',
+  doodleSize: 8,
+  doodleHistory: [],
 
   // Admin State
   adminUnlocked: false,
@@ -584,7 +589,8 @@ async function handlePrintPhoto() {
       signature: state.signature,
       showDate: state.showDate,
       stickers: state.stickers,
-      isPreview: false, // 2x Retina + Stickers baked in!
+      doodleDataUrl: getDoodleDataUrl(),
+      isPreview: false, // 2x Retina + Stickers + Doodle baked in!
     });
 
     state.lastExportDataUrl = exportCanvas.toDataURL('image/png');
@@ -614,6 +620,7 @@ async function handlePrintPhoto() {
       if (modalTitle) {
         modalTitle.textContent = 'Ảnh của bạn đã sẵn sàng';
       }
+      launchConfetti();
     }, 2200);
   } finally {
     btn.disabled = false;
@@ -1082,16 +1089,126 @@ function bindEvents() {
     renderStickerPickerGrid();
   });
 
-  // Upload Real PNG Stickers (saved permanently to IndexedDB)
+  // Helper: Automatic Edge Flood-Fill Background Remover for Uploaded Stickers
+  const removeStickerBackground = (dataUrl, tolerance = 46) =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 512;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        // If corners are already transparent, keep original PNG as-is
+        const cornerIdx = [0, (w - 1) * 4, ((h - 1) * w) * 4, (w * h - 1) * 4];
+        const transparentCorners = cornerIdx.filter((i) => d[i + 3] < 20).length;
+        if (transparentCorners >= 3) {
+          resolve(dataUrl);
+          return;
+        }
+
+        // Average corner RGB as background reference
+        let bgR = 0, bgG = 0, bgB = 0;
+        for (const i of cornerIdx) { bgR += d[i]; bgG += d[i + 1]; bgB += d[i + 2]; }
+        bgR /= 4; bgG /= 4; bgB /= 4;
+
+        const visited = new Uint8Array(w * h);
+        const queue = new Int32Array(w * h);
+        let head = 0, tail = 0;
+
+        const colorDist = (p) => {
+          const i = p * 4;
+          const dr = d[i] - bgR, dg = d[i + 1] - bgG, db = d[i + 2] - bgB;
+          return Math.sqrt(dr * dr + dg * dg + db * db);
+        };
+
+        const enqueue = (x, y) => {
+          const p = y * w + x;
+          if (visited[p]) return;
+          if (colorDist(p) <= tolerance) {
+            visited[p] = 1;
+            queue[tail++] = p;
+          }
+        };
+
+        for (let x = 0; x < w; x++) { enqueue(x, 0); enqueue(x, h - 1); }
+        for (let y = 0; y < h; y++) { enqueue(0, y); enqueue(w - 1, y); }
+
+        while (head < tail) {
+          const p = queue[head++];
+          const x = p % w, y = (p - x) / w;
+          d[p * 4 + 3] = 0;
+          if (x > 0) enqueue(x - 1, y);
+          if (x < w - 1) enqueue(x + 1, y);
+          if (y > 0) enqueue(x, y - 1);
+          if (y < h - 1) enqueue(x, y + 1);
+        }
+
+        // Soft anti-alias feather on pixels bordering transparent background
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const p = y * w + x;
+            if (!visited[p] && (visited[p - 1] || visited[p + 1] || visited[p - w] || visited[p + w])) {
+              const dist = colorDist(p);
+              if (dist < tolerance * 1.45) {
+                d[p * 4 + 3] = Math.round(d[p * 4 + 3] * 0.45);
+              }
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        // Auto-crop transparent margins
+        let minX = w, minY = h, maxX = 0, maxY = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (d[(y * w + x) * 4 + 3] > 20) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX <= minX || maxY <= minY) {
+          resolve(c.toDataURL('image/png'));
+          return;
+        }
+        const pad = 10;
+        const cw = maxX - minX + 1 + pad * 2;
+        const ch = maxY - minY + 1 + pad * 2;
+        const out = document.createElement('canvas');
+        out.width = cw;
+        out.height = ch;
+        out.getContext('2d').drawImage(c, minX, minY, maxX - minX + 1, maxY - minY + 1, pad, pad, maxX - minX + 1, maxY - minY + 1);
+        resolve(out.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+
+  // Upload Real PNG Stickers (with optional automatic background removal, saved to IndexedDB)
   $('#input-upload-stickers').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    const shouldRemoveBg = $('#checkbox-sticker-removebg')?.checked !== false;
     for (const file of files) {
-      const dataUrl = await new Promise((res) => {
+      let dataUrl = await new Promise((res) => {
         const r = new FileReader();
         r.onload = (ev) => res(ev.target.result);
         r.readAsDataURL(file);
       });
+      if (shouldRemoveBg) {
+        dataUrl = await removeStickerBackground(dataUrl);
+      }
       await saveCustomSticker({
         id: `cstk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         name: file.name.replace(/\.[^.]+$/, ''),
@@ -1103,7 +1220,7 @@ function bindEvents() {
     state.stickerCategory = 'custom';
     renderStickerCategories();
     renderStickerPickerGrid();
-    showToast(`Đã lưu ${files.length} sticker PNG vào kho.`, 'success');
+    showToast(`Đã lưu ${files.length} sticker${shouldRemoveBg ? ' (đã xóa phông)' : ''} vào kho!`, 'success');
     e.target.value = '';
   });
 
@@ -1177,7 +1294,27 @@ function bindEvents() {
     a.href = state.lastExportDataUrl;
     a.download = `TanPhotobooth-${state.layoutId}-${Date.now()}.png`;
     a.click();
+    launchConfetti();
     showToast('Đã tải ảnh PNG về máy.', 'success');
+  });
+
+  $('#btn-download-story')?.addEventListener('click', async () => {
+    if (!state.lastExportDataUrl) return;
+    const btn = $('#btn-download-story');
+    btn.disabled = true;
+    try {
+      const storyUrl = await exportStory916(state.lastExportDataUrl, state.signature || 'TẤN PHOTOBOOTH');
+      const a = document.createElement('a');
+      a.href = storyUrl;
+      a.download = `TanPhotobooth-Story916-${Date.now()}.png`;
+      a.click();
+      launchConfetti();
+      showToast('Đã xuất ảnh Story 9:16 cho TikTok / IG!', 'success');
+    } catch {
+      showToast('Không thể xuất Story 9:16!', 'error');
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   $('#btn-download-video').addEventListener('click', async () => {
@@ -1368,6 +1505,201 @@ function bindEvents() {
   });
 }
 
+// ==================== CONFETTI CELEBRATION ====================
+function launchConfetti() {
+  const canvas = $('#confetti-canvas');
+  if (!canvas) return;
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  const colors = ['#FF85B3', '#FF5C98', '#C7A6FF', '#8CE0FF', '#FFE58F', '#A8F0D8', '#FFFFFF'];
+  const pieces = Array.from({ length: 85 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -20 - Math.random() * canvas.height * 0.4,
+    w: 7 + Math.random() * 7,
+    h: 5 + Math.random() * 6,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    vx: (Math.random() - 0.5) * 4,
+    vy: 3 + Math.random() * 5,
+    rot: Math.random() * Math.PI * 2,
+    vrot: (Math.random() - 0.5) * 0.2,
+  }));
+  let frame = 0;
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of pieces) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vrot;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    frame++;
+    if (frame < 120) requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ==================== PURIKURA DOODLE PEN ====================
+function getDoodleDataUrl() {
+  const dc = $('#doodle-canvas');
+  if (!dc || state.doodleHistory.length === 0) return null;
+  return dc.toDataURL('image/png');
+}
+
+function setupDoodlePen() {
+  const dc = $('#doodle-canvas');
+  const toggleBtn = $('#btn-toggle-doodle');
+  const toggleLabel = $('#doodle-toggle-label');
+  if (!dc || !toggleBtn) return;
+
+  const ensureCanvasSize = () => {
+    const layout = LAYOUTS[state.layoutId] || LAYOUTS['1x4'];
+    if (dc.width !== layout.width || dc.height !== layout.height) {
+      dc.width = layout.width;
+      dc.height = layout.height;
+    }
+  };
+
+  const setDoodleActive = (active) => {
+    state.doodleActive = active;
+    dc.classList.toggle('pointer-events-none', !active);
+    dc.classList.toggle('pointer-events-auto', active);
+    dc.classList.toggle('cursor-crosshair', active);
+    if (toggleLabel) {
+      toggleLabel.textContent = active ? 'Đang BẬT — Vẽ lên ảnh!' : 'Đang TẮT — Nhấn để Vẽ';
+    }
+    toggleBtn.classList.toggle('btn-butter', active);
+    toggleBtn.classList.toggle('btn-pink', !active);
+  };
+
+  toggleBtn.addEventListener('click', () => {
+    ensureCanvasSize();
+    setDoodleActive(!state.doodleActive);
+    sound.playPop();
+  });
+
+  $$('.doodle-brush-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.doodleBrush = btn.dataset.brush;
+      $$('.doodle-brush-btn').forEach((b) => b.classList.remove('ring-selected'));
+      btn.classList.add('ring-selected');
+      ensureCanvasSize();
+      setDoodleActive(true);
+      sound.playPop();
+    });
+  });
+
+  $$('.doodle-color-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.doodleColor = btn.dataset.doodleColor;
+      $$('.doodle-color-btn').forEach((b) => b.classList.remove('ring-2', 'ring-pinkdeep'));
+      btn.classList.add('ring-2', 'ring-pinkdeep');
+      sound.playPop();
+    });
+  });
+
+  $('#doodle-size-slider')?.addEventListener('input', (e) => {
+    state.doodleSize = Number(e.target.value) || 8;
+  });
+
+  $('#btn-doodle-undo')?.addEventListener('click', () => {
+    const ctx = dc.getContext('2d');
+    state.doodleHistory.pop();
+    ctx.clearRect(0, 0, dc.width, dc.height);
+    const prev = state.doodleHistory[state.doodleHistory.length - 1];
+    if (prev) {
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0);
+      img.src = prev;
+    }
+  });
+
+  $('#btn-doodle-clear')?.addEventListener('click', () => {
+    const ctx = dc.getContext('2d');
+    ctx.clearRect(0, 0, dc.width, dc.height);
+    state.doodleHistory = [];
+    showToast('Đã xóa nét vẽ!', 'info');
+  });
+
+  let drawing = false;
+  let hue = 0;
+  const getPos = (e) => {
+    const rect = dc.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * dc.width,
+      y: ((e.clientY - rect.top) / rect.height) * dc.height,
+    };
+  };
+
+  dc.addEventListener('pointerdown', (e) => {
+    if (!state.doodleActive) return;
+    ensureCanvasSize();
+    drawing = true;
+    dc.setPointerCapture(e.pointerId);
+    const ctx = dc.getContext('2d');
+    const { x, y } = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  });
+
+  dc.addEventListener('pointermove', (e) => {
+    if (!drawing || !state.doodleActive) return;
+    const ctx = dc.getContext('2d');
+    const { x, y } = getPos(e);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = state.doodleSize * 1.4;
+
+    if (state.doodleBrush === 'rainbow') {
+      hue = (hue + 6) % 360;
+      ctx.strokeStyle = `hsl(${hue}, 95%, 65%)`;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 10;
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    } else if (state.doodleBrush === 'glitter') {
+      ctx.shadowBlur = 0;
+      const sparkleColors = [state.doodleColor, '#FFFFFF', '#FFE58F', '#8CE0FF'];
+      for (let i = 0; i < 3; i++) {
+        const ox = (Math.random() - 0.5) * state.doodleSize * 3;
+        const oy = (Math.random() - 0.5) * state.doodleSize * 3;
+        ctx.fillStyle = sparkleColors[Math.floor(Math.random() * sparkleColors.length)];
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (state.doodleBrush === 'neon') {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.shadowColor = state.doodleColor;
+      ctx.shadowBlur = 18;
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = state.doodleColor;
+      ctx.shadowBlur = 0;
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+  });
+
+  const endDraw = () => {
+    if (!drawing) return;
+    drawing = false;
+    state.doodleHistory.push(dc.toDataURL('image/png'));
+    if (state.doodleHistory.length > 20) state.doodleHistory.shift();
+  };
+  dc.addEventListener('pointerup', endDraw);
+  dc.addEventListener('pointercancel', endDraw);
+}
+
 // ==================== BOOTSTRAP ====================
 async function init() {
   const homeDateEl = $('#home-preview-date');
@@ -1379,6 +1711,7 @@ async function init() {
   try { state.customStickers = await getAllCustomStickers(); } catch { state.customStickers = []; }
   populateStaticControls();
   bindEvents();
+  setupDoodlePen();
   lucide.createIcons();
   setView('home');
 }

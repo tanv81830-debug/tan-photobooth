@@ -1,5 +1,5 @@
 // High-Resolution HTML5 Canvas Renderer for PuriPop! Booth (2x Retina + Film Grain + SVG Stickers)
-import { LAYOUTS, FILTERS } from './frames.js?v=112';
+import { LAYOUTS, FILTERS } from './frames.js?v=113';
 
 const MAX_IMAGE_CACHE = 60;
 const imageCache = new Map();
@@ -405,6 +405,37 @@ function drawBuiltinDecor(ctx, layout, frame) {
     ctx.fillStyle = '#2D1E3E';
     ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
     ctx.fillText('LIFE4CUTS • ORIGINAL EDITION', width / 2, 24);
+  } else if (decor && decor.startsWith('cartoon-')) {
+    const map = {
+      'cartoon-bear': { title: '🧸  BERRY BEAR CLUB  🍓', corners: ['🧸', '🍓', '💖', '✨'] },
+      'cartoon-kitty': { title: '🐱  KAWAII KITTY CLOUD  ☁️', corners: ['🐱', '☁️', '🎀', '🐾'] },
+      'cartoon-bunny': { title: '🐰  BUNNY POP STUDIO  🎀', corners: ['🐰', '🎀', '🌸', '💖'] },
+      'cartoon-frog': { title: '🐸  MATCHA FROG CLUB  🍀', corners: ['🐸', '🍀', '🌼', '✨'] },
+      'cartoon-puppy': { title: '🐶  BUTTER PUPPY CAFE  ☁️', corners: ['🐶', '☁️', '⭐', '💛'] },
+      'cartoon-unicorn': { title: '🦄  UNICORN RAINBOW  🌈', corners: ['🦄', '🌈', '⭐', '✨'] },
+      'cartoon-panda': { title: '🐼  PANDA BOBA TEA  🧋', corners: ['🐼', '🧋', '🤍', '✨'] },
+    };
+    const cfg = map[decor] || map['cartoon-bear'];
+    // Cute scalloped / dashed inner border
+    ctx.save();
+    ctx.strokeStyle = frame.accentColor || '#FF5C98';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 10]);
+    drawRoundedRect(ctx, 14, 14, width - 28, height - 28, 22);
+    ctx.stroke();
+    ctx.restore();
+
+    // Cute header pill
+    ctx.fillStyle = frame.textColor || '#2D1E3E';
+    ctx.font = '700 20px "Fredoka", sans-serif';
+    ctx.fillText(cfg.title, width / 2, 26);
+
+    // Cute cartoon corner badges
+    ctx.font = '32px serif';
+    ctx.fillText(cfg.corners[0], 34, 34);
+    ctx.fillText(cfg.corners[1], width - 34, 34);
+    ctx.fillText(cfg.corners[2], 34, height - 34);
+    ctx.fillText(cfg.corners[3], width - 34, height - 34);
   }
 
   ctx.restore();
@@ -423,6 +454,7 @@ export async function renderPhotoboothCanvas(canvas, options) {
     signature = 'TẤN PHOTOBOOTH',
     showDate = true,
     stickers = [],
+    doodleDataUrl = null,
     isPreview = false,
     drawStickers = !isPreview,
   } = options;
@@ -553,7 +585,111 @@ export async function renderPhotoboothCanvas(canvas, options) {
     }
   }
 
+  // 7. Purikura Doodle Pen Overlay
+  if (doodleDataUrl) {
+    try {
+      const doodleImg = await loadImage(doodleDataUrl);
+      ctx.drawImage(doodleImg, 0, 0, layout.width, layout.height);
+    } catch {
+      // Ignore invalid doodle image
+    }
+  }
+
   ctx.restore();
+}
+
+// Export 9:16 Story (1080x1920) for Instagram / TikTok with dreamy Y2K gradient & sparkles
+export async function exportStory916(stripDataUrl, title = 'TẤN PHOTOBOOTH') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext('2d');
+
+  // 1. Dreamy Y2K Pastel Holographic Gradient
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  grad.addColorStop(0, '#FFD6EC');
+  grad.addColorStop(0.35, '#E4D4FF');
+  grad.addColorStop(0.7, '#D4F1FF');
+  grad.addColorStop(1, '#FFF1C9');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Subtle Y2K grid
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= 1080; x += 60) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1920); ctx.stroke();
+  }
+  for (let y = 0; y <= 1920; y += 60) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1080, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Floating decorative sparkles
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '56px serif';
+  ctx.textAlign = 'center';
+  const sparkles = [
+    [130, 220, '✦'], [940, 280, '✨'], [110, 1650, '✨'], [950, 1580, '✦'],
+    [180, 960, '💖'], [910, 920, '🎀'],
+  ];
+  for (const [sx, sy, ch] of sparkles) {
+    ctx.fillText(ch, sx, sy);
+  }
+  ctx.restore();
+
+  // Top Pill Badge
+  ctx.save();
+  drawRoundedRect(ctx, 290, 96, 500, 72, 36);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#2D1E3E';
+  ctx.stroke();
+  ctx.fillStyle = '#2D1E3E';
+  ctx.font = '700 32px "Fredoka", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`✦  ${title.toUpperCase()}  ✦`, 540, 132);
+  ctx.restore();
+
+  // Centered Photobooth Strip with Soft Drop Shadow
+  const stripImg = await loadImage(stripDataUrl);
+  const maxW = 860;
+  const maxH = 1480;
+  const scale = Math.min(maxW / stripImg.width, maxH / stripImg.height);
+  const drawW = stripImg.width * scale;
+  const drawH = stripImg.height * scale;
+  const drawX = (1080 - drawW) / 2;
+  const drawY = (1920 - drawH) / 2 + 24;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(45, 30, 62, 0.28)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 20;
+  drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 24);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 24);
+  ctx.clip();
+  ctx.drawImage(stripImg, drawX, drawY, drawW, drawH);
+  ctx.restore();
+
+  // Bottom Aesthetic Footer
+  ctx.save();
+  ctx.fillStyle = '#2D1E3E';
+  ctx.font = '600 26px "Fredoka", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = 0.78;
+  ctx.fillText('tan-photobooth.onrender.com  •  Y2K ONLINE STUDIO', 540, 1850);
+  ctx.restore();
+
+  return canvas.toDataURL('image/png', 1.0);
 }
 
 // Generate cute pastel sample photos for "Demo Mode" & "Admin Live Preview"

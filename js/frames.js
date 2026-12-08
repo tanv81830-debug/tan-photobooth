@@ -67,7 +67,11 @@ export const FILTERS = [
   { id: 'fuji-pro400h', name: 'Fuji Pro 400H', emoji: '🫧', css: 'brightness(1.06) contrast(0.95) saturate(0.97) hue-rotate(6deg)', grain: 0.07, vignette: 0.05 },
   { id: 'cinestill', name: 'Cinestill 800T', emoji: '🌃', css: 'brightness(0.99) contrast(1.1) saturate(1.08) hue-rotate(10deg)', grain: 0.12, vignette: 0.15 },
   { id: 'ilford-bw', name: 'Ilford HP5 B&W', emoji: '🖤', css: 'grayscale(1) contrast(1.15) brightness(1.03)', grain: 0.16, vignette: 0.14 },
-  { id: 'none', name: 'Original (Không lọc)', emoji: '✨', css: 'none', grain: 0, vignette: 0 },
+  { id: 'y2k-pink-dream', name: 'Y2K Pink Dream', emoji: '💖', css: 'brightness(1.09) contrast(0.96) saturate(1.18) hue-rotate(-10deg)', grain: 0.04, vignette: 0.05 },
+  { id: 'retro-90s-cam', name: 'Retro 90s Film', emoji: '📼', css: 'brightness(1.02) contrast(1.08) saturate(1.12) sepia(0.18) hue-rotate(-6deg)', grain: 0.15, vignette: 0.14 },
+  { id: 'sparkle-pop', name: 'Sparkle Glow', emoji: '✨', css: 'brightness(1.12) contrast(0.98) saturate(1.14)', grain: 0.02, vignette: 0 },
+  { id: 'cyber-neon', name: 'Cyber Y2K Neon', emoji: '⚡', css: 'brightness(1.04) contrast(1.16) saturate(1.28) hue-rotate(8deg)', grain: 0.06, vignette: 0.1 },
+  { id: 'none', name: 'Original (Không lọc)', emoji: '🫧', css: 'none', grain: 0, vignette: 0 },
 ];
 
 const RAW_SWATCH_HEXES = [
@@ -94,7 +98,8 @@ export const PATTERNS = [
 ];
 
 export const FRAME_CATEGORIES = [
-  { id: 'all', name: 'Tất cả (120)' },
+  { id: 'all', name: 'Tất cả (130)' },
+  { id: 'cartoon', name: 'Hoạt Hình Cute 🧸' },
   { id: 'love', name: 'Tình Yêu & Couple' },
   { id: 'party', name: 'Sinh Nhật & Party' },
   { id: 'holiday', name: 'Noel, Tết & Lễ Hội' },
@@ -231,6 +236,17 @@ const CURATED_104 = [
   ['youth-grad', 'Kỷ Yếu Tốt Nghiệp', 'youth', 'Học đường', '#1E293B', '#FDE68A', '#94A3B8', 'magazine', 'none'],
   ['youth-notebook', 'Sổ Lưu Bút Thanh Xuân', 'youth', 'Học đường', '#FFFDF8', '#1E3A8A', '#60A5FA', 'scrapbook-tape', 'stripes'],
   ['youth-classmate', 'Bestie Học Đường', 'youth', 'Học đường', '#EFF6FF', '#1E40AF', '#93C5FD', 'bunny-gingham', 'checkered'],
+  // === KHUNG HOẠT HÌNH CUTE ===
+  ['cartoon-berry-bear', 'Gấu Dâu Lotso Cute', 'cartoon', 'Hoạt hình', '#FFD6E7', '#8B1E4F', '#FF4D8D', 'cartoon-bear', 'hearts'],
+  ['cartoon-cloud-kitty', 'Mèo Mây Kawaii', 'cartoon', 'Hoạt hình', '#E0F2FE', '#1E40AF', '#60A5FA', 'cartoon-kitty', 'dots'],
+  ['cartoon-bunny-pop', 'Thỏ Hồng Tai Dài', 'cartoon', 'Hoạt hình', '#FFF0F6', '#9D174D', '#FF85B3', 'cartoon-bunny', 'checkered'],
+  ['cartoon-matcha-frog', 'Ếch Cốm Đáng Yêu', 'cartoon', 'Hoạt hình', '#DCFCE7', '#166534', '#4ADE80', 'cartoon-frog', 'dots'],
+  ['cartoon-butter-puppy', 'Cún Bơ Mây Trắng', 'cartoon', 'Hoạt hình', '#FEF9C3', '#854D0E', '#FACC15', 'cartoon-puppy', 'dots'],
+  ['cartoon-unicorn-dream', 'Kỳ Lân Cầu Vồng', 'cartoon', 'Hoạt hình', '#F3E8FF', '#6B21A8', '#C084FC', 'cartoon-unicorn', 'stars'],
+  ['cartoon-panda-boba', 'Gấu Trúc Trà Sữa', 'cartoon', 'Hoạt hình', '#F5EBE0', '#3F2E21', '#A67B5B', 'cartoon-panda', 'dots'],
+  ['cartoon-peach-cat', 'Mèo Đào Ngọt Ngào', 'cartoon', 'Hoạt hình', '#FFEDD5', '#9A3412', '#FB923C', 'cartoon-kitty', 'hearts'],
+  ['cartoon-star-kirby', 'Sao Hồng Kawaii', 'cartoon', 'Hoạt hình', '#FCE7F3', '#BE185D', '#F472B6', 'cartoon-unicorn', 'dots'],
+  ['cartoon-dino-mint', 'Khủng Long Bạc Hà', 'cartoon', 'Hoạt hình', '#D1FAE5', '#065F46', '#34D399', 'cartoon-frog', 'checkered'],
 ];
 
 export const BUILTIN_FRAMES = CURATED_104.map(([id, name, category, tag, bg, textColor, accentColor, decor, defaultPattern]) => ({
