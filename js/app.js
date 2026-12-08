@@ -1,0 +1,1386 @@
+// PuriPop! Booth — Main Application Controller
+import { sound } from './sound.js?v=112';
+import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=112';
+import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=112';
+import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=112';
+import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo } from './canvasRenderer.js?v=112';
+
+const ADMIN_PIN = '1234';
+
+// Application State
+const state = {
+  view: 'home', // home | booth | select | studio
+  layoutId: '1x4',
+  timerSec: 3,
+  targetShots: 4,
+  mirror: true,
+  filterId: 'photoism-orig',
+  filterIntensity: 100,
+  brightness: 103,
+  isShooting: false,
+  stream: null,
+
+  capturedPhotos: [], // dataURLs
+  liveBursts: [], // array of burst frames per captured photo for Photo Live Video
+  selectedPhotoIndices: [], // indices into capturedPhotos
+
+  // Studio State
+  customFrames: [],
+  customStickers: [],
+  frameCategory: 'all',
+  activeFrameId: 'photoism-black',
+  bgColor: '#141416',
+  pattern: 'none',
+  signature: 'TẤN PHOTOBOOTH',
+  showDate: true,
+  stickers: [], // { id, imgSrc, xPct, yPct, size, rotation }
+  stickerCategory: 'all',
+  selectedStickerId: null,
+  lastExportDataUrl: null,
+
+  // Admin State
+  adminUnlocked: false,
+  adminDraftOverlay: null,
+};
+
+const samplePhotos = generateSamplePhotos(4);
+
+// DOM Helpers
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let activeBurstTimer = null;
+let activeCountdownTimer = null;
+let activeCountdownResolve = null;
+
+function cancelActiveCountdown() {
+  if (activeBurstTimer) {
+    clearInterval(activeBurstTimer);
+    activeBurstTimer = null;
+  }
+  if (activeCountdownTimer) {
+    clearTimeout(activeCountdownTimer);
+    activeCountdownTimer = null;
+  }
+  const overlay = $('#countdown-overlay');
+  if (overlay) overlay.classList.add('hidden');
+  if (activeCountdownResolve) {
+    const res = activeCountdownResolve;
+    activeCountdownResolve = null;
+    res(null);
+  }
+}
+
+function showToast(message, type = 'info') {
+  const container = $('#toast-container');
+  const existing = Array.from(container.children).find((node) => node.textContent === message);
+  if (existing) return;
+  const el = document.createElement('div');
+  const bg = type === 'error' ? 'bg-red-500 text-white' : type === 'success' ? 'bg-ink text-white' : 'bg-white text-ink';
+  el.className = `pointer-events-auto px-4 py-2.5 rounded-full border-2 border-ink shadow-[3px_3px_0_#2D1E3E] font-display font-semibold text-sm flex items-center gap-2 ${bg}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 2600);
+}
+
+function triggerFlash() {
+  const flash = $('#flash-overlay');
+  flash.classList.remove('flash-active');
+  void flash.offsetWidth;
+  flash.classList.add('flash-active');
+}
+
+// ==================== NAVIGATION ====================
+function setView(viewName) {
+  state.view = viewName;
+  $$('.view-section').forEach((sec) => sec.classList.add('hidden'));
+  $(`#view-${viewName}`).classList.remove('hidden');
+
+  // Update top step pills
+  $$('.step-pill').forEach((pill) => {
+    const active = pill.dataset.nav === viewName;
+    pill.className = `step-pill px-3.5 py-1 rounded-full text-xs font-display font-semibold transition-all cursor-pointer ${
+      active ? 'bg-pinkpop text-white shadow-sm' : 'text-ink/65 hover:text-ink'
+    }`;
+  });
+
+  if (viewName === 'booth') {
+    startCamera();
+    updateBoothUI();
+  } else {
+    stopCamera();
+  }
+
+  if (viewName === 'select') {
+    renderSelectGrid();
+  }
+
+  if (viewName === 'studio') {
+    renderFrameLibrary();
+    renderStudioCanvas();
+    renderStickerLayer();
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ==================== CAMERA BOOTH ====================
+async function startCamera() {
+  if (state.stream) return;
+  const video = $('#camera-video');
+  const fallback = $('#camera-fallback');
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
+      audio: false,
+    });
+    state.stream = stream;
+    video.srcObject = stream;
+    fallback.classList.add('hidden');
+    applyCameraFilter();
+  } catch (err) {
+    fallback.classList.remove('hidden');
+    $('#camera-error-msg').textContent =
+      'Không tìm thấy Camera hoặc chưa được cấp quyền. Bạn vẫn có thể tải ảnh từ máy lên để ghép khung cực xinh!';
+  }
+}
+
+function stopCamera() {
+  cancelActiveCountdown();
+  if (state.stream) {
+    state.stream.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+  }
+}
+
+function getCurrentFilterCss() {
+  const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
+  const b = (state.brightness / 100).toFixed(2);
+  return f.css === 'none' ? `brightness(${b})` : `${f.css} brightness(${b})`;
+}
+
+function applyCameraFilter() {
+  const video = $('#camera-video');
+  const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
+  video.style.filter = getCurrentFilterCss();
+  video.style.transform = state.mirror ? 'scaleX(-1)' : 'scaleX(1)';
+  $('#active-filter-tag').textContent = f.name;
+  // Sync thumbnails in captured tray with active filter
+  $$('#captured-tray img').forEach((img) => { img.style.filter = getCurrentFilterCss(); });
+}
+
+function captureFrameFromVideo(lowRes = false) {
+  const video = $('#camera-video');
+  if (!video.videoWidth) return null;
+
+  const c = document.createElement('canvas');
+  c.width = lowRes ? 480 : video.videoWidth;
+  c.height = lowRes ? Math.round((video.videoHeight / video.videoWidth) * 480) : video.videoHeight;
+  const ctx = c.getContext('2d');
+
+  if (state.mirror) {
+    ctx.translate(c.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', lowRes ? 0.72 : 0.92);
+}
+
+function runCountdownWithLiveBurst(seconds) {
+  return new Promise((resolve) => {
+    const overlay = $('#countdown-overlay');
+    const text = $('#countdown-text');
+    overlay.classList.remove('hidden');
+    activeCountdownResolve = resolve;
+
+    const burst = [];
+    activeBurstTimer = setInterval(() => {
+      if (state.view !== 'booth') {
+        cancelActiveCountdown();
+        return;
+      }
+      const f = captureFrameFromVideo(true);
+      if (f) {
+        burst.push(f);
+        if (burst.length > 14) burst.shift(); // keep last ~1.8s of live motion
+      }
+    }, 130);
+
+    let remaining = seconds;
+    const tick = () => {
+      if (state.view !== 'booth') {
+        cancelActiveCountdown();
+        return;
+      }
+      if (remaining <= 0) {
+        clearInterval(activeBurstTimer);
+        activeBurstTimer = null;
+        activeCountdownTimer = null;
+        activeCountdownResolve = null;
+        overlay.classList.add('hidden');
+        resolve(burst);
+        return;
+      }
+      text.textContent = remaining;
+      text.classList.remove('countdown-number');
+      void text.offsetWidth;
+      text.classList.add('countdown-number');
+      sound.playBeep(remaining === 1);
+      remaining--;
+      activeCountdownTimer = setTimeout(tick, 950);
+    };
+    tick();
+  });
+}
+
+async function shootSingle() {
+  if (state.isShooting) return;
+  if (!state.stream) {
+    showToast('Chưa có camera — hãy tải ảnh từ máy hoặc thử ảnh mẫu!', 'error');
+    return;
+  }
+  state.isShooting = true;
+  try {
+    const burst = await runCountdownWithLiveBurst(state.timerSec);
+    if (!burst || state.view !== 'booth') return;
+    sound.playShutter();
+    triggerFlash();
+    const dataUrl = captureFrameFromVideo(false);
+    if (dataUrl) {
+      state.capturedPhotos.push(dataUrl);
+      state.liveBursts.push(burst);
+      updateBoothUI();
+    }
+  } finally {
+    state.isShooting = false;
+  }
+}
+
+async function shootAutoSequence() {
+  if (state.isShooting) return;
+  if (!state.stream) {
+    showToast('Chưa có camera — hãy tải ảnh từ máy hoặc thử ảnh mẫu!', 'error');
+    return;
+  }
+  state.isShooting = true;
+  let completed = true;
+  try {
+    const layout = LAYOUTS[state.layoutId];
+    const goal = layout.requiredPhotos === 1 ? 1 : state.targetShots;
+    const remainingNeeded = Math.max(1, goal - state.capturedPhotos.length);
+
+    for (let i = 0; i < remainingNeeded; i++) {
+      if (state.view !== 'booth') { completed = false; break; }
+      const burst = await runCountdownWithLiveBurst(state.timerSec);
+      if (!burst || state.view !== 'booth') { completed = false; break; }
+      sound.playShutter();
+      triggerFlash();
+      const dataUrl = captureFrameFromVideo(false);
+      if (dataUrl) {
+        state.capturedPhotos.push(dataUrl);
+        state.liveBursts.push(burst);
+        updateBoothUI();
+      }
+      if (i < remainingNeeded - 1) {
+        await new Promise((r) => setTimeout(r, 650));
+      }
+    }
+    if (completed) {
+      showToast('Đã chụp xong kèm Photo Live. Chọn ảnh hoặc sang Studio.', 'success');
+    }
+  } finally {
+    state.isShooting = false;
+  }
+}
+
+function updateBoothUI() {
+  const layout = LAYOUTS[state.layoutId];
+  const goal = layout.requiredPhotos === 1 ? 1 : state.targetShots;
+  $('#booth-layout-badge').textContent = layout.name;
+  $('#booth-progress-badge').textContent = `${state.capturedPhotos.length} / ${goal} tấm`;
+  $('#shot-count-wrap').style.display = layout.requiredPhotos === 1 ? 'none' : 'flex';
+
+  const tray = $('#captured-tray');
+  if (state.capturedPhotos.length === 0) {
+    tray.innerHTML = `
+      <div class="col-span-2 flex flex-col items-center justify-center py-10 text-center text-ink/45 border-2 border-dashed border-ink/15 rounded-2xl">
+        <i data-lucide="camera" class="w-8 h-8 mb-2"></i>
+        <p class="text-xs font-medium">Chưa có ảnh nào.<br/>Bấm <strong>Chụp Tự Động</strong> hoặc tải ảnh lên!</p>
+      </div>`;
+  } else {
+    const filterCss = getCurrentFilterCss();
+    tray.innerHTML = state.capturedPhotos
+      .map(
+        (src, idx) => `
+        <div class="relative group rounded-xl overflow-hidden border-2 border-ink aspect-[4/3] bg-white">
+          <img src="${src}" style="filter:${filterCss}" class="w-full h-full object-cover" />
+          <span class="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-ink text-white text-[10px] font-display font-bold flex items-center justify-center">${idx + 1}</span>
+          <button data-remove-shot="${idx}" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-red-500 text-white opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer" title="Xóa tấm này">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>`
+      )
+      .join('');
+  }
+
+  $('#btn-proceed-from-booth').disabled = state.capturedPhotos.length < layout.requiredPhotos;
+  lucide.createIcons();
+}
+
+function handleFileUpload(files) {
+  if (!files || !files.length) return;
+  const validFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+  if (!validFiles.length) {
+    showToast('Vui lòng chỉ chọn file hình ảnh hợp lệ!', 'error');
+    return;
+  }
+  validFiles.forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      state.capturedPhotos.push(e.target.result);
+      state.liveBursts.push([]);
+      updateBoothUI();
+    };
+    reader.readAsDataURL(file);
+  });
+  showToast(`Đã thêm ${validFiles.length} ảnh từ máy.`, 'success');
+}
+
+// ==================== PHOTO SELECT ====================
+function renderSelectGrid() {
+  const layout = LAYOUTS[state.layoutId];
+  const req = layout.requiredPhotos;
+
+  // Auto-select first N if none selected
+  if (state.selectedPhotoIndices.length === 0 && state.capturedPhotos.length >= req) {
+    state.selectedPhotoIndices = Array.from({ length: req }, (_, i) => i);
+  }
+
+  $('#select-subtitle').textContent = `Chọn đúng ${req} tấm cho bố cục ${layout.name} (Đã chọn ${state.selectedPhotoIndices.length}/${req}).`;
+  $('#btn-go-studio').disabled = state.selectedPhotoIndices.length !== req;
+
+  const grid = $('#select-grid');
+  const filterCss = getCurrentFilterCss();
+  grid.innerHTML = state.capturedPhotos
+    .map((src, idx) => {
+      const order = state.selectedPhotoIndices.indexOf(idx);
+      const isSelected = order !== -1;
+      return `
+        <button data-select-idx="${idx}" class="relative rounded-2xl overflow-hidden border-[3px] aspect-[4/3] cursor-pointer transition-all ${
+          isSelected ? 'border-pinkdeep ring-4 ring-pinkpop/35 scale-[0.98]' : 'border-ink/20 hover:border-ink'
+        }">
+          <img src="${src}" style="filter:${filterCss}" class="w-full h-full object-cover" />
+          ${
+            isSelected
+              ? `<span class="absolute top-2 right-2 w-8 h-8 rounded-full bg-pinkdeep text-white border-2 border-ink font-display font-bold text-sm flex items-center justify-center shadow-[2px_2px_0_#2D1E3E]">${order + 1}</span>`
+              : `<span class="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/80 border-2 border-ink/30"></span>`
+          }
+        </button>`;
+    })
+    .join('');
+}
+
+// ==================== STUDIO (FRAMES, COLORS, FILTERS, STICKERS) ====================
+function getActiveFrameObj() {
+  const all = [
+    ...state.customFrames.filter((f) => f.enabled !== false && f.layoutId === state.layoutId),
+    ...BUILTIN_FRAMES,
+  ];
+  return all.find((f) => f.id === state.activeFrameId) || BUILTIN_FRAMES[0];
+}
+
+function getSelectedPhotosList() {
+  const layout = LAYOUTS[state.layoutId];
+  if (state.selectedPhotoIndices.length === layout.requiredPhotos) {
+    return state.selectedPhotoIndices.map((i) => state.capturedPhotos[i]);
+  }
+  return state.capturedPhotos.slice(0, layout.requiredPhotos);
+}
+
+async function renderStudioCanvas() {
+  const canvas = $('#studio-canvas');
+  await renderPhotoboothCanvas(canvas, {
+    layoutId: state.layoutId,
+    photos: getSelectedPhotosList(),
+    frame: getActiveFrameObj(),
+    bgColor: state.bgColor,
+    pattern: state.pattern,
+    filterId: state.filterId,
+    filterIntensity: state.filterIntensity,
+    brightness: state.brightness,
+    signature: state.signature,
+    showDate: state.showDate,
+    stickers: state.stickers,
+    isPreview: true,
+  });
+}
+
+function renderFrameCategories() {
+  const bar = $('#frame-category-bar');
+  if (!bar) return;
+  bar.innerHTML = FRAME_CATEGORIES.map(
+    (c) => `
+    <button data-frame-cat="${c.id}" class="px-3 py-1 rounded-full border-2 text-xs font-display font-bold transition-all cursor-pointer ${
+      c.id === state.frameCategory
+        ? 'bg-pinkpop text-white border-ink shadow-[2px_2px_0_#2D1E3E]'
+        : 'bg-white text-ink/75 border-ink/15 hover:border-ink'
+    }">${c.name}</button>`
+  ).join('');
+}
+
+function renderFrameLibrary() {
+  renderFrameCategories();
+  const grid = $('#frame-library-grid');
+  const matchingCustom = state.customFrames.filter(
+    (f) => f.enabled !== false && f.layoutId === state.layoutId
+  );
+
+  let cards = [
+    ...matchingCustom.map((f) => ({
+      ...f,
+      category: 'admin',
+      badge: f.tag || 'Admin',
+      isCustom: true,
+    })),
+    ...BUILTIN_FRAMES.map((f) => ({
+      ...f,
+      badge: f.tag,
+      isCustom: false,
+    })),
+  ];
+
+  const titleEl = $('#frame-library-title');
+  if (titleEl) {
+    titleEl.textContent = `Kho khung ảnh (${cards.length})`;
+  }
+
+  if (state.frameCategory !== 'all') {
+    cards = cards.filter((c) => c.category === state.frameCategory);
+  }
+
+  if (cards.length === 0) {
+    grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-ink/55">Chưa có khung nào trong danh mục này.</div>`;
+    return;
+  }
+
+  grid.innerHTML = cards
+    .map((f) => {
+      const active = f.id === state.activeFrameId;
+      const safeName = escapeHtml(f.name);
+      const safeBadge = escapeHtml(f.badge);
+      const safeSrc = escapeHtml(f.overlayDataUrl || '');
+      return `
+        <button data-frame-id="${escapeHtml(f.id)}" class="frame-card text-left p-2.5 rounded-2xl border-2 bg-white transition-all cursor-pointer hover:-translate-y-0.5 ${
+          active ? 'ring-selected' : 'border-ink/15 hover:border-ink/50'
+        }">
+          <div class="h-20 rounded-xl border border-ink/15 mb-2 overflow-hidden flex items-center justify-center relative ${f.isCustom ? 'bg-checker-alpha' : ''}" style="${!f.isCustom ? `background:${escapeHtml(f.previewBg)}` : ''}">
+            ${
+              f.isCustom
+                ? `<img src="${safeSrc}" class="max-h-full max-w-full object-contain" />`
+                : `<span class="font-display font-bold text-xs px-2 py-1 rounded-full bg-white/85 border border-ink/20">${safeName}</span>`
+            }
+            <span class="absolute top-1.5 right-1.5 text-[10px] font-display font-bold px-2 py-0.5 rounded-full bg-white/95 border border-ink/20">${safeBadge}</span>
+          </div>
+          <div class="font-display font-bold text-xs truncate">${safeName}</div>
+        </button>`;
+    })
+    .join('');
+}
+
+// ==================== STICKER INTERACTION ====================
+function renderStickerLayer() {
+  const layer = $('#sticker-layer');
+  layer.innerHTML = '';
+
+  state.stickers.forEach((stk) => {
+    const el = document.createElement('div');
+    el.className = `sticker-item ${stk.id === state.selectedStickerId ? 'selected' : ''}`;
+    el.style.left = `${stk.xPct * 100}%`;
+    el.style.top = `${stk.yPct * 100}%`;
+    el.style.transform = `translate(-50%, -50%) rotate(${stk.rotation}deg)`;
+
+    if (stk.imgSrc) {
+      el.style.width = `${stk.size}%`;
+      const img = document.createElement('img');
+      img.src = stk.imgSrc;
+      img.draggable = false;
+      img.style.width = '100%';
+      img.style.height = 'auto';
+      img.style.filter = 'drop-shadow(0 0 2px #FFFFFF) drop-shadow(0 4px 8px rgba(45,30,62,0.24))';
+      img.className = 'block pointer-events-none select-none';
+      el.appendChild(img);
+    }
+
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      state.selectedStickerId = stk.id;
+      updateStickerControls();
+      renderStickerLayer();
+
+      const rect = layer.getBoundingClientRect();
+      const onMove = (ev) => {
+        stk.xPct = Math.min(0.95, Math.max(0.05, (ev.clientX - rect.left) / rect.width));
+        stk.yPct = Math.min(0.95, Math.max(0.05, (ev.clientY - rect.top) / rect.height));
+        const activeEl = layer.querySelector('.sticker-item.selected');
+        if (activeEl) {
+          activeEl.style.left = `${stk.xPct * 100}%`;
+          activeEl.style.top = `${stk.yPct * 100}%`;
+        }
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
+    layer.appendChild(el);
+  });
+
+  updateStickerControls();
+}
+
+function updateStickerControls() {
+  const bar = $('#sticker-controls');
+  if (state.selectedStickerId) {
+    bar.classList.remove('hidden');
+  } else {
+    bar.classList.add('hidden');
+  }
+}
+
+// ==================== PRINT ANIMATION & HIGH-RES EXPORT ====================
+async function handlePrintPhoto() {
+  const btn = $('#btn-print-photo');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    sound.playPrint();
+    const exportCanvas = document.createElement('canvas');
+    await renderPhotoboothCanvas(exportCanvas, {
+      layoutId: state.layoutId,
+      photos: getSelectedPhotosList(),
+      frame: getActiveFrameObj(),
+      bgColor: state.bgColor,
+      pattern: state.pattern,
+      filterId: state.filterId,
+      filterIntensity: state.filterIntensity,
+      brightness: state.brightness,
+      signature: state.signature,
+      showDate: state.showDate,
+      stickers: state.stickers,
+      isPreview: false, // 2x Retina + Stickers baked in!
+    });
+
+    state.lastExportDataUrl = exportCanvas.toDataURL('image/png');
+    const img = $('#printed-image-preview');
+    const statusBadge = $('#print-status-badge');
+    const modalTitle = $('#print-modal-title');
+    if (statusBadge) {
+      statusBadge.textContent = 'Đang xuất ảnh...';
+      statusBadge.classList.remove('bg-mint');
+      statusBadge.classList.add('bg-butter');
+    }
+    if (modalTitle) {
+      modalTitle.textContent = 'Đang hoàn thiện ảnh';
+    }
+    img.src = state.lastExportDataUrl;
+    img.classList.remove('print-slide-out');
+    $('#print-modal').classList.remove('hidden');
+    void img.offsetWidth;
+    img.classList.add('print-slide-out');
+    clearTimeout(window.__printStatusTimer);
+    window.__printStatusTimer = setTimeout(() => {
+      if (statusBadge) {
+        statusBadge.textContent = 'Hoàn tất';
+        statusBadge.classList.remove('bg-butter');
+        statusBadge.classList.add('bg-mint');
+      }
+      if (modalTitle) {
+        modalTitle.textContent = 'Ảnh của bạn đã sẵn sàng';
+      }
+    }, 2200);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ==================== ADMIN FRAME MANAGER ====================
+async function loadCustomFramesFromDB() {
+  try {
+    state.customFrames = await getAllCustomFrames();
+  } catch {
+    state.customFrames = [];
+  }
+}
+
+async function renderAdminPreview() {
+  const canvas = $('#admin-preview-canvas');
+  const layoutId = $('#admin-frame-layout').value;
+  await renderPhotoboothCanvas(canvas, {
+    layoutId,
+    photos: samplePhotos,
+    frame: state.adminDraftOverlay
+      ? { isCustom: true, overlayDataUrl: state.adminDraftOverlay }
+      : BUILTIN_FRAMES[0],
+    bgColor: '#FFD6E8',
+    pattern: 'dots',
+    filterId: 'peach',
+    brightness: 105,
+    signature: $('#admin-frame-name').value || 'Preview Khung Admin',
+    showDate: true,
+    isPreview: true,
+  });
+}
+
+function renderAdminFramesList() {
+  const list = $('#admin-frames-list');
+  $('#admin-frame-count').textContent = `${state.customFrames.length} khung tùy chỉnh`;
+
+  if (state.customFrames.length === 0) {
+    list.innerHTML = `<div class="col-span-full text-center py-6 text-sm text-ink/50 bg-white/60 rounded-2xl border border-dashed border-ink/20">Chưa có khung Admin nào. Hãy tải lên khung PNG đầu tiên ở trên!</div>`;
+    return;
+  }
+
+  list.innerHTML = state.customFrames
+    .map(
+      (f) => `
+      <div class="bg-white rounded-2xl border-2 border-ink/15 p-3 flex items-center gap-3">
+        <div class="w-14 h-16 rounded-lg bg-checker-alpha border border-ink/15 flex items-center justify-center overflow-hidden shrink-0">
+          <img src="${escapeHtml(f.overlayDataUrl)}" class="max-w-full max-h-full object-contain" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="font-display font-bold text-sm truncate">${escapeHtml(f.name)}</div>
+          <div class="text-[11px] text-ink/60">${escapeHtml(LAYOUTS[f.layoutId]?.name || f.layoutId)} • ${escapeHtml(f.tag || 'Custom')}</div>
+          <div class="flex items-center gap-2 mt-1.5">
+            <button data-admin-toggle="${escapeHtml(f.id)}" class="text-[11px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${
+              f.enabled !== false ? 'bg-mint/60 border-ink text-ink' : 'bg-gray-100 border-gray-300 text-gray-500'
+            }">${f.enabled !== false ? 'Đang bật' : 'Đang ẩn'}</button>
+            <button data-admin-delete="${escapeHtml(f.id)}" class="text-[11px] font-bold text-red-500 hover:underline cursor-pointer">Xóa</button>
+          </div>
+        </div>
+      </div>`
+    )
+    .join('');
+}
+
+// ==================== INITIALIZE UI & EVENTS ====================
+function populateStaticControls() {
+  // Booth Filter Strip
+  const boothFilters = $('#booth-filter-list');
+  boothFilters.innerHTML = FILTERS.map(
+    (f) => `
+    <button data-filter="${f.id}" class="filter-pill shrink-0 px-3.5 py-1.5 rounded-full border-2 text-xs font-display font-bold transition-all cursor-pointer ${
+      f.id === state.filterId ? 'bg-pinkpop text-white border-ink shadow-[2px_2px_0_#2D1E3E]' : 'bg-white text-ink border-ink/20 hover:border-ink'
+    }">${f.name}</button>`
+  ).join('');
+
+  // Studio Filter Grid
+  const studioFilters = $('#studio-filter-grid');
+  studioFilters.innerHTML = FILTERS.map(
+    (f) => `
+    <button data-studio-filter="${f.id}" class="studio-filter-btn p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+      f.id === state.filterId ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15 hover:border-ink'
+    }">
+      <div class="font-display font-bold text-sm">${f.name}</div>
+    </button>`
+  ).join('');
+
+  // Color Swatches
+  const swatches = $('#frame-color-swatches');
+  swatches.innerHTML =
+    COLOR_SWATCHES.map(
+      (s) => `
+      <button data-swatch="${s.color}" title="${s.name}" class="w-9 h-9 rounded-full border-2 border-ink shadow-[2px_2px_0_#2D1E3E] hover:scale-110 transition-transform cursor-pointer" style="background:${s.color}"></button>`
+    ).join('') +
+    `<label title="Chọn màu bất kỳ" class="w-9 h-9 rounded-full border-2 border-ink bg-gradient-to-tr from-pink-400 via-yellow-300 to-sky-400 flex items-center justify-center cursor-pointer shadow-[2px_2px_0_#2D1E3E]">
+      <input id="custom-color-picker" type="color" value="${state.bgColor}" class="opacity-0 w-0 h-0" />
+      <i data-lucide="pipette" class="w-4 h-4 text-ink"></i>
+    </label>`;
+
+  // Patterns
+  const patterns = $('#frame-pattern-list');
+  patterns.innerHTML = PATTERNS.map(
+    (p) => `
+    <button data-pattern="${p.id}" class="pattern-btn py-2 px-2 rounded-xl border-2 text-xs font-display font-bold cursor-pointer ${
+      p.id === state.pattern ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15'
+    }">${p.name}</button>`
+  ).join('');
+
+  // Sticker Category Filter Bar + Grid
+  renderStickerCategories();
+  renderStickerPickerGrid();
+}
+
+function renderStickerCategories() {
+  const bar = $('#sticker-category-bar');
+  if (!bar) return;
+  const cats = [{ id: 'custom', name: `Ảnh của bạn (${state.customStickers.length})` }, ...STICKER_CATEGORIES];
+  bar.innerHTML = cats.map(
+    (c) => `
+    <button data-stk-cat="${c.id}" class="px-3 py-1 rounded-full border-2 text-xs font-display font-bold transition-all cursor-pointer ${
+      c.id === state.stickerCategory
+        ? 'bg-pinkpop text-white border-ink shadow-[2px_2px_0_#2D1E3E]'
+        : 'bg-white text-ink/75 border-ink/15 hover:border-ink'
+    }">${c.name}</button>`
+  ).join('');
+}
+
+function renderStickerPickerGrid() {
+  const stickerGrid = $('#sticker-picker-grid');
+  const allCustom = state.customStickers.map((s) => ({ ...s, isCustom: true }));
+  let list = [];
+  if (state.stickerCategory === 'custom') {
+    list = allCustom;
+  } else if (state.stickerCategory === 'all') {
+    list = [...allCustom, ...SVG_STICKERS];
+  } else {
+    list = SVG_STICKERS.filter((s) => s.category === state.stickerCategory);
+  }
+
+  if (list.length === 0) {
+    stickerGrid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-ink/55">Chưa có ảnh sticker thật nào. Bấm nút <strong>Tải Sticker PNG Thật</strong> ở trên để thêm ảnh từ máy!</div>`;
+    return;
+  }
+
+  stickerGrid.innerHTML = list
+    .map((s) => {
+      const safeName = escapeHtml(s.name);
+      const safeId = escapeHtml(s.id);
+      return `
+    <div class="relative group">
+      <button data-add-svg-sticker="${safeId}" title="${safeName}" class="w-full p-2 rounded-2xl bg-white border-2 border-ink/15 hover:border-pinkdeep hover:-translate-y-0.5 transition-all flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <img src="${escapeHtml(s.src)}" alt="${safeName}" class="h-12 max-w-full object-contain pointer-events-none" />
+        <span class="text-[10px] font-display font-bold text-ink/75 truncate w-full text-center">${safeName}</span>
+      </button>
+      ${s.isCustom ? `<button data-del-custom-stk="${safeId}" title="Xóa sticker này" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-bold opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer">×</button>` : ''}
+    </div>`;
+    })
+    .join('');
+}
+
+function bindEvents() {
+  // Logo & Top Nav
+  $('#btn-logo-home').addEventListener('click', () => setView('home'));
+  $$('.step-pill').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.nav;
+      if ((target === 'select' || target === 'studio') && state.capturedPhotos.length === 0) {
+        showToast('Hãy chụp hoặc tải ảnh lên trước.', 'info');
+        return;
+      }
+      setView(target);
+    })
+  );
+
+  // YouTube Music Player
+  const playYouTubeId = (videoId) => {
+    if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+      showToast('Link YouTube không hợp lệ!', 'error');
+      return;
+    }
+    $('#yt-iframe-wrap').innerHTML = `<iframe class="w-full h-full" src="https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}" title="YouTube Music" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+  };
+
+  const extractYouTubeId = (input) => {
+    const m = input.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+    if (m) return m[1];
+    return /^[a-zA-Z0-9_-]{11}$/.test(input) ? input : null;
+  };
+
+  $('#btn-toggle-music').addEventListener('click', () => {
+    sound.playPop();
+    $('#yt-music-panel').classList.toggle('hidden');
+  });
+  $('#btn-close-music').addEventListener('click', () => $('#yt-music-panel').classList.add('hidden'));
+  $$('.yt-preset').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playPop();
+      playYouTubeId(btn.dataset.ytPreset);
+    });
+  });
+  $('#btn-yt-play').addEventListener('click', () => {
+    const id = extractYouTubeId($('#yt-url-input').value.trim());
+    playYouTubeId(id);
+  });
+
+  // Sound toggle
+  $('#btn-toggle-sound').addEventListener('click', () => {
+    sound.enabled = !sound.enabled;
+    $('#btn-toggle-sound').innerHTML = `<i data-lucide="${sound.enabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4 text-ink"></i>`;
+    lucide.createIcons();
+    if (sound.enabled) sound.playPop();
+  });
+
+  // Home Layout Picker
+  $$('.layout-choice').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playPop();
+      state.layoutId = btn.dataset.layout;
+      $$('.layout-choice').forEach((b) => b.classList.remove('ring-selected'));
+      btn.classList.add('ring-selected');
+    });
+  });
+
+  $('#btn-start-booth').addEventListener('click', () => {
+    sound.playPop();
+    setView('booth');
+  });
+
+  $('#btn-try-demo').addEventListener('click', () => {
+    sound.playPop();
+    state.capturedPhotos = [...samplePhotos];
+    state.liveBursts = samplePhotos.map(() => []);
+    const req = LAYOUTS[state.layoutId].requiredPhotos;
+    state.selectedPhotoIndices = Array.from({ length: req }, (_, i) => i);
+    setView('studio');
+    showToast('Đã nạp ảnh mẫu vào Studio.', 'success');
+  });
+
+  // Camera Booth Controls
+  $$('.timer-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.timerSec = Number(btn.dataset.timer);
+      $$('.timer-btn').forEach((b) => {
+        b.className = 'timer-btn px-2.5 py-1 rounded-full text-ink/70 cursor-pointer';
+      });
+      btn.className = 'timer-btn px-2.5 py-1 rounded-full bg-pinkpop text-white cursor-pointer';
+    });
+  });
+
+  $$('.shots-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.targetShots = Number(btn.dataset.shots);
+      $$('.shots-btn').forEach((b) => {
+        b.className = 'shots-btn px-2.5 py-1 rounded-full text-ink/70 cursor-pointer';
+      });
+      btn.className = 'shots-btn px-2.5 py-1 rounded-full bg-lavender text-white cursor-pointer';
+      updateBoothUI();
+    });
+  });
+
+  $('#btn-mirror').addEventListener('click', () => {
+    state.mirror = !state.mirror;
+    applyCameraFilter();
+  });
+
+  $('#brightness-slider').addEventListener('input', (e) => {
+    state.brightness = Number(e.target.value);
+    applyCameraFilter();
+  });
+
+  const syncFilterUI = () => {
+    $$('.filter-pill').forEach((b) => {
+      const act = b.dataset.filter === state.filterId;
+      b.className = `filter-pill shrink-0 px-3.5 py-1.5 rounded-full border-2 text-xs font-display font-bold transition-all cursor-pointer ${
+        act ? 'bg-pinkpop text-white border-ink shadow-[2px_2px_0_#2D1E3E]' : 'bg-white text-ink border-ink/20 hover:border-ink'
+      }`;
+    });
+    $$('.studio-filter-btn').forEach((b) => {
+      b.className = `studio-filter-btn p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+        b.dataset.studioFilter === state.filterId ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15 hover:border-ink'
+      }`;
+    });
+  };
+
+  const syncPatternAndColorUI = () => {
+    $$('.pattern-btn').forEach((b) => {
+      b.className = `pattern-btn py-2 px-2 rounded-xl border-2 text-xs font-display font-bold cursor-pointer ${
+        b.dataset.pattern === state.pattern ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15'
+      }`;
+    });
+    const picker = $('#custom-color-picker');
+    if (picker && /^#[0-9a-fA-F]{6}$/.test(state.bgColor)) {
+      picker.value = state.bgColor;
+    }
+  };
+
+  $('#booth-filter-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn) return;
+    state.filterId = btn.dataset.filter;
+    syncFilterUI();
+    applyCameraFilter();
+  });
+
+  $('#btn-shoot-single').addEventListener('click', shootSingle);
+  $('#btn-shoot-auto').addEventListener('click', shootAutoSequence);
+  $('#btn-retry-camera').addEventListener('click', startCamera);
+
+  $('#input-upload-photos').addEventListener('change', (e) => {
+    handleFileUpload(e.target.files);
+    e.target.value = '';
+  });
+  $('#input-upload-photos-bar').addEventListener('change', (e) => {
+    handleFileUpload(e.target.files);
+    e.target.value = '';
+  });
+
+  $('#captured-tray').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-shot]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.removeShot);
+    state.capturedPhotos.splice(idx, 1);
+    state.liveBursts.splice(idx, 1);
+    state.selectedPhotoIndices = [];
+    updateBoothUI();
+  });
+
+  $('#btn-clear-shots').addEventListener('click', () => {
+    state.capturedPhotos = [];
+    state.liveBursts = [];
+    state.selectedPhotoIndices = [];
+    updateBoothUI();
+  });
+
+  $('#btn-proceed-from-booth').addEventListener('click', () => {
+    const req = LAYOUTS[state.layoutId].requiredPhotos;
+    if (state.capturedPhotos.length > req) {
+      setView('select');
+    } else {
+      state.selectedPhotoIndices = Array.from({ length: req }, (_, i) => i);
+      setView('studio');
+    }
+  });
+
+  // Select View
+  $('#select-grid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-select-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.selectIdx);
+    const req = LAYOUTS[state.layoutId].requiredPhotos;
+    const pos = state.selectedPhotoIndices.indexOf(idx);
+    if (pos !== -1) {
+      state.selectedPhotoIndices.splice(pos, 1);
+    } else if (state.selectedPhotoIndices.length < req) {
+      state.selectedPhotoIndices.push(idx);
+    } else {
+      showToast(`Bạn đã chọn đủ ${req} tấm rồi!`, 'info');
+    }
+    sound.playPop();
+    renderSelectGrid();
+  });
+
+  $('#btn-back-to-booth').addEventListener('click', () => setView('booth'));
+  $('#btn-go-studio').addEventListener('click', () => setView('studio'));
+
+  // Studio Tabs
+  $$('.studio-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.tab;
+      $$('.studio-tab').forEach((t) => {
+        t.className = 'studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1.5';
+      });
+      tab.className = 'studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm bg-pinkpop text-white shadow-sm cursor-pointer flex items-center justify-center gap-1.5';
+      $$('.studio-tab-panel').forEach((p) => p.classList.add('hidden'));
+      $(`#tab-${target}`).classList.remove('hidden');
+    });
+  });
+
+  $('#btn-studio-back').addEventListener('click', () => setView('select'));
+
+  // Frame Category Switch
+  $('#frame-category-bar').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-frame-cat]');
+    if (!btn) return;
+    sound.playPop();
+    state.frameCategory = btn.dataset.frameCat;
+    renderFrameLibrary();
+  });
+
+  // Frame selection
+  $('#frame-library-grid').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-frame-id]');
+    if (!card) return;
+    sound.playPop();
+    state.activeFrameId = card.dataset.frameId;
+    const f = getActiveFrameObj();
+    if (f && f.isBuiltin) {
+      state.bgColor = f.defaultColor;
+      state.pattern = f.defaultPattern;
+      syncPatternAndColorUI();
+    }
+    renderFrameLibrary();
+    renderStudioCanvas();
+  });
+
+  // Color swatches & custom color
+  $('#frame-color-swatches').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-swatch]');
+    if (!btn) return;
+    state.bgColor = btn.dataset.swatch;
+    renderStudioCanvas();
+  });
+
+  $('#custom-color-picker').addEventListener('input', (e) => {
+    state.bgColor = e.target.value;
+    renderStudioCanvas();
+  });
+
+  // Patterns
+  $('#frame-pattern-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pattern]');
+    if (!btn) return;
+    state.pattern = btn.dataset.pattern;
+    $$('.pattern-btn').forEach((b) => {
+      b.className = `pattern-btn py-2 px-2 rounded-xl border-2 text-xs font-display font-bold cursor-pointer ${
+        b.dataset.pattern === state.pattern ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15'
+      }`;
+    });
+    renderStudioCanvas();
+  });
+
+  // Signature & Date
+  $('#input-signature').addEventListener('input', (e) => {
+    state.signature = e.target.value;
+    renderStudioCanvas();
+  });
+
+  $('#checkbox-show-date').addEventListener('change', (e) => {
+    state.showDate = e.target.checked;
+    renderStudioCanvas();
+  });
+
+  // Filter Intensity Slider (0-100%)
+  $('#filter-intensity-slider').addEventListener('input', (e) => {
+    state.filterIntensity = Number(e.target.value);
+    $('#filter-intensity-val').textContent = `${state.filterIntensity}%`;
+    renderStudioCanvas();
+  });
+
+  // Studio Filters
+  $('#studio-filter-grid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-studio-filter]');
+    if (!btn) return;
+    state.filterId = btn.dataset.studioFilter;
+    syncFilterUI();
+    renderStudioCanvas();
+  });
+
+  // Sticker Category Switch
+  $('#sticker-category-bar').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-stk-cat]');
+    if (!btn) return;
+    sound.playPop();
+    state.stickerCategory = btn.dataset.stkCat;
+    renderStickerCategories();
+    renderStickerPickerGrid();
+  });
+
+  // Upload Real PNG Stickers (saved permanently to IndexedDB)
+  $('#input-upload-stickers').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      const dataUrl = await new Promise((res) => {
+        const r = new FileReader();
+        r.onload = (ev) => res(ev.target.result);
+        r.readAsDataURL(file);
+      });
+      await saveCustomSticker({
+        id: `cstk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name.replace(/\.[^.]+$/, ''),
+        src: dataUrl,
+        createdAt: Date.now(),
+      });
+    }
+    state.customStickers = await getAllCustomStickers();
+    state.stickerCategory = 'custom';
+    renderStickerCategories();
+    renderStickerPickerGrid();
+    showToast(`Đã lưu ${files.length} sticker PNG vào kho.`, 'success');
+    e.target.value = '';
+  });
+
+  // Stickers (Custom Real PNG + Built-in)
+  $('#sticker-picker-grid').addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-del-custom-stk]');
+    if (delBtn) {
+      await deleteCustomSticker(delBtn.dataset.delCustomStk);
+      state.customStickers = await getAllCustomStickers();
+      renderStickerCategories();
+      renderStickerPickerGrid();
+      return;
+    }
+    const btn = e.target.closest('[data-add-svg-sticker]');
+    if (!btn) return;
+    const allPool = [...state.customStickers, ...SVG_STICKERS];
+    const found = allPool.find((s) => s.id === btn.dataset.addSvgSticker);
+    if (!found) return;
+    sound.playPop();
+    const id = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    state.stickers.push({
+      id,
+      imgSrc: found.src,
+      xPct: 0.38 + Math.random() * 0.24,
+      yPct: 0.25 + Math.random() * 0.45,
+      size: 32, // percentage of strip width (matches canvas export 1:1!)
+      rotation: 0,
+    });
+    state.selectedStickerId = id;
+    renderStickerLayer();
+  });
+
+  $('#studio-stage').addEventListener('pointerdown', () => {
+    state.selectedStickerId = null;
+    renderStickerLayer();
+  });
+
+  $('#stk-smaller').addEventListener('click', () => {
+    const s = state.stickers.find((x) => x.id === state.selectedStickerId);
+    if (s) { s.size = Math.max(8, s.size - 4); renderStickerLayer(); }
+  });
+  $('#stk-bigger').addEventListener('click', () => {
+    const s = state.stickers.find((x) => x.id === state.selectedStickerId);
+    if (s) { s.size = Math.min(88, s.size + 4); renderStickerLayer(); }
+  });
+  $('#stk-rot-l').addEventListener('click', () => {
+    const s = state.stickers.find((x) => x.id === state.selectedStickerId);
+    if (s) { s.rotation -= 15; renderStickerLayer(); }
+  });
+  $('#stk-rot-r').addEventListener('click', () => {
+    const s = state.stickers.find((x) => x.id === state.selectedStickerId);
+    if (s) { s.rotation += 15; renderStickerLayer(); }
+  });
+  $('#stk-delete').addEventListener('click', () => {
+    state.stickers = state.stickers.filter((x) => x.id !== state.selectedStickerId);
+    state.selectedStickerId = null;
+    renderStickerLayer();
+  });
+  $('#btn-clear-stickers').addEventListener('click', () => {
+    state.stickers = [];
+    state.selectedStickerId = null;
+    renderStickerLayer();
+  });
+
+  // Print & Download
+  $('#btn-print-photo').addEventListener('click', handlePrintPhoto);
+  $('#btn-close-print').addEventListener('click', () => $('#print-modal').classList.add('hidden'));
+  $('#btn-download-png').addEventListener('click', () => {
+    if (!state.lastExportDataUrl) return;
+    const a = document.createElement('a');
+    a.href = state.lastExportDataUrl;
+    a.download = `TanPhotobooth-${state.layoutId}-${Date.now()}.png`;
+    a.click();
+    showToast('Đã tải ảnh PNG về máy.', 'success');
+  });
+
+  $('#btn-download-video').addEventListener('click', async () => {
+    const btn = $('#btn-download-video');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const origHtml = btn.innerHTML;
+    try {
+      const layout = LAYOUTS[state.layoutId];
+      const indices =
+        state.selectedPhotoIndices.length === layout.requiredPhotos
+          ? state.selectedPhotoIndices
+          : Array.from({ length: layout.requiredPhotos }, (_, i) => i);
+      const selectedBursts = indices.map((i) => state.liveBursts[i] || []);
+
+      const { url: videoUrl, ext } = await exportPhotoLiveVideo({
+        layoutId: state.layoutId,
+        photos: getSelectedPhotosList(),
+        liveBursts: selectedBursts,
+        frame: getActiveFrameObj(),
+        bgColor: state.bgColor,
+        pattern: state.pattern,
+        filterId: state.filterId,
+        filterIntensity: state.filterIntensity,
+        brightness: state.brightness,
+        signature: state.signature,
+        showDate: state.showDate,
+        stickers: state.stickers,
+        onProgress: (pct) => {
+          btn.textContent = `Đang xuất Video ${pct}%...`;
+        },
+      });
+
+      const a = document.createElement('a');
+      a.href = videoUrl;
+      a.download = `TanPhotobooth-PhotoLive-${Date.now()}.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(videoUrl), 5000);
+      showToast(`Đã tải Video Photo Live (.${ext}).`, 'success');
+    } catch {
+      showToast('Trình duyệt không hỗ trợ xuất video Photo Live!', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      lucide.createIcons();
+    }
+  });
+  $('#btn-new-session').addEventListener('click', () => {
+    $('#print-modal').classList.add('hidden');
+    state.capturedPhotos = [];
+    state.liveBursts = [];
+    state.selectedPhotoIndices = [];
+    state.stickers = [];
+    state.selectedStickerId = null;
+    setView('home');
+  });
+
+  // ==================== ADMIN MODAL EVENTS ====================
+  const openAdmin = () => {
+    $('#admin-modal').classList.remove('hidden');
+    if (state.adminUnlocked) {
+      $('#admin-pin-gate').classList.add('hidden');
+      $('#admin-dashboard').classList.remove('hidden');
+      renderAdminFramesList();
+      renderAdminPreview();
+    } else {
+      $('#admin-pin-gate').classList.remove('hidden');
+      $('#admin-dashboard').classList.add('hidden');
+      $('#admin-pin-input').value = '';
+      $('#admin-pin-input').focus();
+    }
+  };
+
+  $('#btn-open-admin').addEventListener('click', openAdmin);
+  $('#btn-quick-admin-add').addEventListener('click', openAdmin);
+  $('#btn-close-admin').addEventListener('click', () => $('#admin-modal').classList.add('hidden'));
+
+  const tryUnlock = () => {
+    if ($('#admin-pin-input').value.trim() === ADMIN_PIN) {
+      state.adminUnlocked = true;
+      sound.playPop();
+      openAdmin();
+    } else {
+      showToast('Sai mã PIN quản trị!', 'error');
+    }
+  };
+  $('#btn-unlock-admin').addEventListener('click', tryUnlock);
+  $('#admin-pin-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlock(); });
+
+  $('#admin-frame-layout').addEventListener('change', renderAdminPreview);
+  $('#admin-frame-name').addEventListener('input', renderAdminPreview);
+
+  $('#admin-frame-url').addEventListener('change', (e) => {
+    const url = e.target.value.trim();
+    if (url) {
+      state.adminDraftOverlay = url;
+      renderAdminPreview();
+    }
+  });
+
+  $('#admin-frame-file').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      state.adminDraftOverlay = ev.target.result;
+      renderAdminPreview();
+      showToast('Đã nạp ảnh khung xem trước.', 'info');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $('#btn-save-admin-frame').addEventListener('click', async () => {
+    const saveBtn = $('#btn-save-admin-frame');
+    if (saveBtn.disabled) return;
+    const name = $('#admin-frame-name').value.trim();
+    const layoutId = $('#admin-frame-layout').value;
+    const tag = $('#admin-frame-tag').value.trim() || 'Admin VIP';
+
+    if (!name) {
+      showToast('Vui lòng nhập tên khung ảnh!', 'error');
+      return;
+    }
+    if (!state.adminDraftOverlay) {
+      showToast('Vui lòng tải file PNG hoặc dán URL khung!', 'error');
+      return;
+    }
+
+    saveBtn.disabled = true;
+    try {
+      const newFrame = {
+        id: `custom_${Date.now()}`,
+        name,
+        layoutId,
+        tag,
+        overlayDataUrl: state.adminDraftOverlay,
+        enabled: true,
+        isCustom: true,
+        createdAt: Date.now(),
+      };
+
+      await saveCustomFrame(newFrame);
+      await loadCustomFramesFromDB();
+      renderAdminFramesList();
+      if (state.view === 'studio') renderFrameLibrary();
+
+      // Reset form
+      $('#admin-frame-name').value = '';
+      $('#admin-frame-url').value = '';
+      $('#admin-frame-file').value = '';
+      state.adminDraftOverlay = null;
+      renderAdminPreview();
+      sound.playPrint();
+      showToast(`Đã lưu khung "${name}" vào kho.`, 'success');
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  $('#admin-frames-list').addEventListener('click', async (e) => {
+    const toggleBtn = e.target.closest('[data-admin-toggle]');
+    if (toggleBtn) {
+      const f = state.customFrames.find((x) => x.id === toggleBtn.dataset.adminToggle);
+      if (f) {
+        f.enabled = f.enabled === false ? true : false;
+        await saveCustomFrame(f);
+        await loadCustomFramesFromDB();
+        renderAdminFramesList();
+        if (state.view === 'studio') {
+          renderFrameLibrary();
+          renderStudioCanvas();
+        }
+      }
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-admin-delete]');
+    if (delBtn) {
+      await deleteCustomFrame(delBtn.dataset.adminDelete);
+      await loadCustomFramesFromDB();
+      renderAdminFramesList();
+      if (state.view === 'studio') {
+        renderFrameLibrary();
+        renderStudioCanvas();
+      }
+      showToast('Đã xóa khung khỏi kho!', 'info');
+    }
+  });
+}
+
+// ==================== BOOTSTRAP ====================
+async function init() {
+  const homeDateEl = $('#home-preview-date');
+  if (homeDateEl) {
+    const now = new Date();
+    homeDateEl.textContent = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+  }
+  await loadCustomFramesFromDB();
+  try { state.customStickers = await getAllCustomStickers(); } catch { state.customStickers = []; }
+  populateStaticControls();
+  bindEvents();
+  lucide.createIcons();
+  setView('home');
+}
+
+init();
