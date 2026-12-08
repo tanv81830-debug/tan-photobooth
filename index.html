@@ -34,9 +34,12 @@
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <link rel="stylesheet" href="./styles.css?v=100" />
+  <link rel="stylesheet" href="./styles.css?v=113" />
 </head>
 <body class="bg-kawaii-mesh bg-y2k-grid text-ink selection:bg-pinkpop/30">
+
+  <!-- Full-screen Confetti Celebration Canvas -->
+  <canvas id="confetti-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-[120]"></canvas>
 
   <!-- Full-screen Camera Flash Overlay -->
   <div id="flash-overlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-[100]"></div>
@@ -87,6 +90,14 @@
         </button>
       </div>
     </div>
+
+    <!-- Symmetrical 4-Step Mobile Bar -->
+    <nav class="md:hidden mt-2 max-w-md mx-auto grid grid-cols-4 gap-1 bg-white/85 backdrop-blur-md p-1 rounded-full border border-ink/15 shadow-sm">
+      <button data-nav="home" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">1. Bố cục</button>
+      <button data-nav="booth" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">2. Chụp</button>
+      <button data-nav="select" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">3. Chọn</button>
+      <button data-nav="studio" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">4. Khung</button>
+    </nav>
   </header>
 
   <!-- Main Content Container -->
@@ -96,7 +107,7 @@
     <section id="view-home" class="view-section">
       <div class="grid lg:grid-cols-12 gap-8 items-center py-4 sm:py-8">
         <!-- Hero Left -->
-        <div class="lg:col-span-6 space-y-6">
+        <div class="lg:col-span-6 space-y-5 sm:space-y-6 text-center lg:text-left">
           <div class="inline-flex items-center gap-2 y2k-badge bg-white">
             <span class="w-2 h-2 rounded-full bg-pinkdeep"></span>
             <span>ONLINE PHOTOBOOTH STUDIO</span>
@@ -147,12 +158,12 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 pt-2">
-            <button id="btn-start-booth" class="btn-candy btn-pink px-8 py-4 text-lg">
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-2">
+            <button id="btn-start-booth" class="btn-candy btn-pink px-8 py-3.5 sm:py-4 text-base sm:text-lg w-full sm:w-auto">
               <i data-lucide="camera" class="w-5 h-5"></i>
               <span>Bắt đầu chụp</span>
             </button>
-            <button id="btn-try-demo" class="btn-candy btn-white px-5 py-4 text-sm">
+            <button id="btn-try-demo" class="btn-candy btn-white px-5 py-3.5 sm:py-4 text-sm w-full sm:w-auto">
               <i data-lucide="image" class="w-4 h-4 text-pinkdeep"></i>
               <span>Thử với ảnh mẫu</span>
             </button>
@@ -388,9 +399,11 @@
 
             <!-- Interactive Stage Wrapper -->
             <div id="studio-stage" class="relative inline-block rounded-xl overflow-hidden shadow-[0_14px_34px_rgba(45,30,62,0.18)] border-2 border-ink/15 select-none">
-              <canvas id="studio-canvas" class="block max-h-[66vh] w-auto h-auto"></canvas>
+              <canvas id="studio-canvas" class="block max-h-[46vh] sm:max-h-[66vh] w-auto h-auto"></canvas>
               <!-- Draggable Sticker Overlay Layer -->
-              <div id="sticker-layer" class="absolute inset-0 overflow-hidden"></div>
+              <div id="sticker-layer" class="absolute inset-0 overflow-hidden z-10"></div>
+              <!-- Purikura Doodle Drawing Layer -->
+              <canvas id="doodle-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-20 touch-none"></canvas>
             </div>
 
             <!-- Selected Sticker Quick Controls -->
@@ -416,11 +429,12 @@
         <!-- Right: Customization Tabs -->
         <div class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-5 space-y-4">
           <!-- Tab Buttons -->
-          <div class="grid grid-cols-4 gap-1.5 bg-white/80 p-1.5 rounded-2xl border-2 border-ink/10">
-            <button data-tab="frames" class="studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm bg-pinkpop text-white shadow-sm cursor-pointer flex items-center justify-center gap-1.5"><i data-lucide="layout-grid" class="w-4 h-4"></i><span>Khung</span></button>
-            <button data-tab="style" class="studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1.5"><i data-lucide="palette" class="w-4 h-4"></i><span>Màu & Chữ</span></button>
-            <button data-tab="filters" class="studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1.5"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>Bộ lọc</span></button>
-            <button data-tab="stickers" class="studio-tab py-2.5 rounded-xl font-display font-bold text-xs sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1.5"><i data-lucide="sticker" class="w-4 h-4"></i><span>Sticker</span></button>
+          <div class="grid grid-cols-5 gap-1 bg-white/80 p-1.5 rounded-2xl border-2 border-ink/10">
+            <button data-tab="frames" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm bg-pinkpop text-white shadow-sm cursor-pointer flex items-center justify-center gap-1"><i data-lucide="layout-grid" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Khung</span></button>
+            <button data-tab="style" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1"><i data-lucide="palette" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Màu</span></button>
+            <button data-tab="filters" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Lọc</span></button>
+            <button data-tab="stickers" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1"><i data-lucide="sticker" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Sticker</span></button>
+            <button data-tab="doodle" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm text-ink/70 hover:bg-pinkpop/10 cursor-pointer flex items-center justify-center gap-1"><i data-lucide="pen-tool" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Vẽ tay</span></button>
           </div>
 
           <!-- TAB 1: FRAMES -->
@@ -490,6 +504,48 @@
             <div id="sticker-category-bar" class="flex flex-wrap gap-1.5"></div>
             <div id="sticker-picker-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[340px] overflow-y-auto pr-1"></div>
           </div>
+
+          <!-- TAB 5: PURIKURA DOODLE PEN -->
+          <div id="tab-doodle" class="studio-tab-panel hidden space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-display font-bold uppercase tracking-wider text-ink/60">Bút vẽ tay Purikura (vẽ trực tiếp lên ảnh)</div>
+              <button id="btn-toggle-doodle" class="btn-candy btn-pink px-3.5 py-1.5 text-xs">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span id="doodle-toggle-label">Đang TẮT — Nhấn để Vẽ</span>
+              </button>
+            </div>
+
+            <!-- Brush Styles -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button data-brush="neon" class="doodle-brush-btn ring-selected px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">⚡ Neon phát sáng</button>
+              <button data-brush="rainbow" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">🌈 Cầu vồng</button>
+              <button data-brush="glitter" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">✨ Kim tuyến</button>
+              <button data-brush="pastel" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">🖍️ Bút Pastel</button>
+            </div>
+
+            <!-- Colors & Size -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white/80 p-3 rounded-2xl border border-ink/15">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-display font-bold text-ink/60">Màu:</span>
+                <button data-doodle-color="#FF5C98" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink ring-2 ring-pinkdeep" style="background:#FF5C98"></button>
+                <button data-doodle-color="#FFFFFF" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#FFFFFF"></button>
+                <button data-doodle-color="#FFE066" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#FFE066"></button>
+                <button data-doodle-color="#73D2FA" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#73D2FA"></button>
+                <button data-doodle-color="#C7A6FF" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#C7A6FF"></button>
+                <button data-doodle-color="#6EE7B7" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#6EE7B7"></button>
+                <button data-doodle-color="#2D1E3E" class="doodle-color-btn w-6 h-6 rounded-full border-2 border-ink" style="background:#2D1E3E"></button>
+              </div>
+              <div class="flex items-center gap-2 text-xs font-bold text-ink/75">
+                <span>Cỡ nét:</span>
+                <input id="doodle-size-slider" type="range" min="3" max="22" value="8" class="w-24 accent-[#FF5C98] cursor-pointer" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2">
+              <button id="btn-doodle-undo" class="btn-candy btn-white px-3.5 py-1.5 text-xs">Hoàn tác</button>
+              <button id="btn-doodle-clear" class="btn-candy btn-white px-3.5 py-1.5 text-xs text-red-600">Xóa nét vẽ</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -521,13 +577,17 @@
       </div>
 
       <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-        <button id="btn-download-png" class="btn-candy btn-pink px-5 py-3 text-sm">
+        <button id="btn-download-png" class="btn-candy btn-pink px-4 py-3 text-sm">
           <i data-lucide="download" class="w-4 h-4"></i>
           <span>Tải Ảnh PNG</span>
         </button>
-        <button id="btn-download-video" class="btn-candy btn-lavender px-5 py-3 text-sm">
+        <button id="btn-download-story" class="btn-candy btn-butter px-4 py-3 text-sm">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+          <span>Tải Story 9:16</span>
+        </button>
+        <button id="btn-download-video" class="btn-candy btn-lavender px-4 py-3 text-sm">
           <i data-lucide="film" class="w-4 h-4"></i>
-          <span>Tải Video Photo Live</span>
+          <span>Video Live</span>
         </button>
         <button id="btn-new-session" class="btn-candy btn-white px-4 py-3 text-sm">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
@@ -636,7 +696,7 @@
   </div>
 
   <!-- ==================== FLOATING YOUTUBE MUSIC PLAYER ==================== -->
-  <div id="yt-music-panel" class="hidden fixed bottom-5 left-5 z-40 w-[320px] sm:w-[350px] glass-card rounded-3xl p-4 space-y-3 shadow-[6px_6px_0_#2D1E3E]">
+  <div id="yt-music-panel" class="hidden fixed bottom-3 sm:bottom-5 inset-x-3 sm:inset-x-auto sm:left-5 z-40 sm:w-[350px] glass-card rounded-3xl p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 shadow-[6px_6px_0_#2D1E3E]">
     <div class="flex items-center justify-between">
       <div class="font-display font-bold text-sm flex items-center gap-1.5">
         <i data-lucide="music" class="w-4 h-4 text-pinkdeep"></i>
@@ -663,6 +723,6 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script type="module" src="./js/app.js?v=112"></script>
+  <script type="module" src="./js/app.js?v=113"></script>
 </body>
 </html>

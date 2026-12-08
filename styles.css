@@ -254,3 +254,36 @@ body {
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
+
+/* Mobile Symmetrical Layout Polish */
+@media (max-width: 640px) {
+  .glass-card {
+    border-radius: 1.35rem;
+  }
+  .btn-candy {
+    box-shadow: 0 3px 0 var(--ink);
+  }
+}
+
+/* Y2K Holographic Foil & Shimmer Polish */
+@keyframes holoShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.y2k-badge {
+  background: linear-gradient(120deg, #ffffff 0%, #ffe6f2 30%, #e9dcff 55%, #dff5ff 80%, #fff6cc 100%);
+  background-size: 220% 220%;
+  animation: holoShift 5s ease infinite;
+}
+
+.btn-pink {
+  background: linear-gradient(125deg, #FF99C2 0%, #FF5C98 45%, #C7A6FF 100%);
+  background-size: 180% 180%;
+  animation: holoShift 6s ease infinite;
+}
+
+.ring-selected {
+  box-shadow: 0 0 0 3px rgba(255, 92, 152, 0.35), 0 0 18px rgba(199, 166, 255, 0.55), 0 4px 0 var(--ink);
+}
