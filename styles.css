@@ -1,0 +1,256 @@
+/* PuriPop! Booth — Pastel Kawaii & Y2K Design System */
+:root {
+  --bg-cream: #FFF9FB;
+  --pink-pop: #FF85B3;
+  --pink-deep: #FF5C98;
+  --lavender: #C7A6FF;
+  --sky-pop: #8CE0FF;
+  --butter: #FFE58F;
+  --mint: #A8F0D8;
+  --ink: #2D1E3E;
+  --ink-soft: #6B5B7B;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: 'Fredoka', cursive, sans-serif;
+}
+
+.font-hand {
+  font-family: 'Caveat', cursive;
+}
+
+/* Dreamy Pastel Y2K Background */
+.bg-kawaii-mesh {
+  background-color: #FFF9FB;
+  background-image:
+    radial-gradient(at 10% 10%, rgba(255, 133, 179, 0.22) 0px, transparent 50%),
+    radial-gradient(at 90% 15%, rgba(199, 166, 255, 0.26) 0px, transparent 50%),
+    radial-gradient(at 80% 85%, rgba(140, 224, 255, 0.22) 0px, transparent 50%),
+    radial-gradient(at 15% 85%, rgba(255, 229, 143, 0.22) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+
+/* Subtle Y2K Grid Overlay */
+.bg-y2k-grid {
+  background-size: 32px 32px;
+  background-image:
+    linear-gradient(to right, rgba(255, 133, 179, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(199, 166, 255, 0.08) 1px, transparent 1px);
+}
+
+/* Glassmorphism Card */
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 12px 32px -8px rgba(255, 133, 179, 0.2),
+    0 4px 12px -2px rgba(45, 30, 62, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* 3D Candy Button */
+.btn-candy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  border-radius: 9999px;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn-candy:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.btn-candy:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.btn-candy:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-pink {
+  background: linear-gradient(135deg, #FF99C2 0%, #FF6FA8 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(45, 30, 62, 0.25);
+}
+
+.btn-lavender {
+  background: linear-gradient(135deg, #D5BCFF 0%, #B78EFF 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(45, 30, 62, 0.2);
+}
+
+.btn-sky {
+  background: linear-gradient(135deg, #A3E8FF 0%, #73D2FA 100%);
+  color: var(--ink);
+}
+
+.btn-butter {
+  background: linear-gradient(135deg, #FFF0B3 0%, #FFE073 100%);
+  color: var(--ink);
+}
+
+.btn-white {
+  background: #FFFFFF;
+  color: var(--ink);
+}
+
+/* Y2K Pill Tag */
+.y2k-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  font-family: 'Fredoka', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Floating Sparkles Animation */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(6deg); }
+}
+
+.animate-float {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+.animate-float-delayed {
+  animation: floatSlow 4.2s ease-in-out 1.2s infinite;
+}
+
+/* Countdown Pop Animation */
+@keyframes countdownPop {
+  0% { transform: scale(0.35); opacity: 0; }
+  45% { transform: scale(1.18); opacity: 1; }
+  75% { transform: scale(0.95); opacity: 1; }
+  100% { transform: scale(1.05); opacity: 0.95; }
+}
+
+.countdown-number {
+  animation: countdownPop 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  text-shadow:
+    0 6px 0 var(--ink),
+    0 14px 30px rgba(255, 105, 165, 0.55);
+  -webkit-text-stroke: 3px var(--ink);
+}
+
+/* Camera Flash Effect */
+@keyframes flashBurst {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.flash-active {
+  animation: flashBurst 0.45s ease-out forwards;
+}
+
+/* Print Slot Animation (Photo sliding out of the photobooth slot!) */
+@keyframes printSlideOut {
+  0% {
+    transform: translateY(-102%);
+    opacity: 0.85;
+  }
+  20% {
+    transform: translateY(-78%);
+    opacity: 1;
+  }
+  45% {
+    transform: translateY(-52%);
+  }
+  70% {
+    transform: translateY(-24%);
+  }
+  100% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+}
+
+.print-slide-out {
+  animation: printSlideOut 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(255, 133, 179, 0.08);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 133, 179, 0.45);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 92, 152, 0.7);
+}
+
+/* Active Selection Ring */
+.ring-selected {
+  border-color: var(--pink-deep) !important;
+  box-shadow: 0 0 0 3px rgba(255, 92, 152, 0.32), 0 4px 0 var(--ink);
+}
+
+/* Sticker interactive item */
+.sticker-item {
+  position: absolute;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: filter 0.15s ease;
+}
+.sticker-item:active {
+  cursor: grabbing;
+}
+.sticker-item.selected {
+  outline: 2px dashed var(--pink-deep);
+  outline-offset: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Checkerboard transparency preview for Admin PNG frames */
+.bg-checker-alpha {
+  background-image:
+    linear-gradient(45deg, #f3e8ff 25%, transparent 25%),
+    linear-gradient(-45deg, #f3e8ff 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #f3e8ff 75%),
+    linear-gradient(-45deg, transparent 75%, #f3e8ff 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
