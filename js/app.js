@@ -20,6 +20,7 @@ const state = {
   brightness: 105,
   skinSmooth: 100,
   skinWhiten: 45,
+  beautyPreset: 'xingtu', // xingtu | iphone | lightroom
   cameraFx: 'sparkle', // none | sparkle | hearts | snow | prism
   roomBlurOn: false,
   challengeModeOn: false,
@@ -235,15 +236,20 @@ function getCurrentFilterCss() {
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
-  const b = ((state.brightness / 100) + smooth * 0.07 + whiten * 0.18).toFixed(2);
-  const parts = [];
-  if (smooth > 0) parts.push(`blur(${(smooth * 1.15).toFixed(2)}px)`);
-  if (smooth > 0 || whiten > 0) {
-    parts.push(`contrast(${(1 - smooth * 0.08 - whiten * 0.06).toFixed(2)})`);
-    parts.push(`saturate(${(1 + smooth * 0.06 - whiten * 0.08).toFixed(2)})`);
+  let presetCss = '';
+  if (state.beautyPreset === 'iphone') {
+    // iPhone recipe: Exposure +10, Brilliance +15, Contrast -15, Brightness +10, Sharpness -15
+    presetCss = ' brightness(1.10) contrast(0.86) saturate(1.04)';
+  } else if (state.beautyPreset === 'lightroom') {
+    // Lightroom natural recipe: Exposure +0.20, Contrast -10, Texture -20, Clarity -12
+    presetCss = ' brightness(1.07) contrast(0.91) saturate(1.02)';
+  } else {
+    // Xingtu / Hypic portrait recipe: Smooth + Rosy White Skin Tone
+    presetCss = ' brightness(1.08) contrast(0.94) saturate(1.08)';
   }
-  const beautyCss = parts.length ? ` ${parts.join(' ')}` : '';
-  return f.css === 'none' ? `brightness(${b})${beautyCss}` : `${f.css} brightness(${b})${beautyCss}`;
+  const b = ((state.brightness / 100) + smooth * 0.05 + whiten * 0.14).toFixed(2);
+  const blurPart = smooth > 0 ? ` blur(${(smooth * 1.05).toFixed(2)}px)` : '';
+  return f.css === 'none' ? `brightness(${b})${presetCss}${blurPart}` : `${f.css} brightness(${b})${presetCss}${blurPart}`;
 }
 
 function applyCameraFilter() {
@@ -2361,7 +2367,40 @@ function setupViralFeatures() {
     renderGallery();
   });
 
-  // 11. TikTok Live Camera Effects (Sparkle, Hearts, Snow, Prism)
+  // 11. Beauty Recipe Presets (Xingtu / iPhone / Lightroom) & TikTok Live Camera Effects
+  $$('.beauty-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.beautyPreset = btn.dataset.beautyPreset;
+      $$('.beauty-preset-btn').forEach((b) => {
+        const active = b.dataset.beautyPreset === state.beautyPreset;
+        b.className = `beauty-preset-btn shrink-0 px-3 py-1 rounded-full border-2 text-xs font-display font-bold cursor-pointer ${
+          active ? 'border-ink bg-pinkpop text-white' : 'border-ink/20 bg-white text-ink'
+        }`;
+      });
+      if (state.beautyPreset === 'iphone') {
+        state.skinSmooth = 80;
+        state.skinWhiten = 30;
+        state.brightness = 110;
+      } else if (state.beautyPreset === 'lightroom') {
+        state.skinSmooth = 65;
+        state.skinWhiten = 25;
+        state.brightness = 107;
+      } else {
+        state.skinSmooth = 100;
+        state.skinWhiten = 45;
+        state.brightness = 105;
+      }
+      if ($('#skin-smooth-slider')) $('#skin-smooth-slider').value = state.skinSmooth;
+      if ($('#skin-smooth-val')) $('#skin-smooth-val').textContent = `${state.skinSmooth}%`;
+      if ($('#skin-whiten-slider')) $('#skin-whiten-slider').value = state.skinWhiten;
+      if ($('#skin-whiten-val')) $('#skin-whiten-val').textContent = `${state.skinWhiten}%`;
+      if ($('#brightness-slider')) $('#brightness-slider').value = state.brightness;
+      applyCameraFilter();
+      sound.playPop();
+      showToast(`Đã áp dụng công thức da: ${btn.textContent}`, 'success');
+    });
+  });
+
   $$('.cam-fx-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.cameraFx = btn.dataset.camFx;
