@@ -21,7 +21,17 @@ body {
   background-color: var(--bg-cream);
   color: var(--ink);
   overflow-x: hidden;
-  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .font-display {
@@ -255,13 +265,18 @@ body {
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
 
-/* Mobile Symmetrical Layout Polish */
+/* Mobile Symmetrical Layout & Touch Target Polish */
 @media (max-width: 640px) {
   .glass-card {
     border-radius: 1.35rem;
   }
   .btn-candy {
     box-shadow: 0 3px 0 var(--ink);
+    min-height: 44px;
+  }
+  #sticker-controls button {
+    width: 40px;
+    height: 40px;
   }
 }
 
