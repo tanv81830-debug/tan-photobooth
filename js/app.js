@@ -3,7 +3,7 @@ import { sound } from './sound.js?v=113';
 import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=113';
 import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=113';
 import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=113';
-import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=113';
+import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=121';
 
 const ADMIN_PIN = '1234';
 
@@ -17,9 +17,10 @@ const state = {
   facingMode: 'user', // 'user' (front) | 'environment' (rear)
   filterId: 'photoism-orig',
   filterIntensity: 100,
-  brightness: 103,
+  brightness: 105,
   skinSmooth: 100,
-  skinWhiten: 25,
+  skinWhiten: 45,
+  cameraFx: 'sparkle', // none | sparkle | hearts | snow | prism
   isShooting: false,
   stream: null,
 
@@ -34,8 +35,15 @@ const state = {
   activeFrameId: 'photoism-black',
   bgColor: '#141416',
   pattern: 'none',
+  slotShape: 'rounded',
   signature: 'TẤN PHOTOBOOTH',
+  signatureDataUrl: null,
+  duetImageObj: null,
   showDate: true,
+  secretMessage: '',
+  ringLightMode: 0, // 0: off, 1: white, 2: pink, 3: sunset, 4: cyber
+  poseGuideOn: false,
+  voiceShutterOn: false,
   stickers: [], // { id, imgSrc, xPct, yPct, size, rotation }
   stickerCategory: 'all',
   selectedStickerId: null,
@@ -288,8 +296,37 @@ function captureFrameFromVideo(lowRes = false) {
   if (whiten > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = `rgba(255, 248, 252, ${(whiten * 0.24).toFixed(3)})`;
+    ctx.fillStyle = `rgba(255, 245, 250, ${(whiten * 0.30).toFixed(3)})`;
     ctx.fillRect(0, 0, c.width, c.height);
+    ctx.restore();
+  }
+
+  // Bake Live TikTok Camera Effect overlay into captured photo
+  const fxCanvas = $('#camera-fx-canvas');
+  if (fxCanvas && state.cameraFx && state.cameraFx !== 'none') {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(fxCanvas, 0, 0, c.width, c.height);
+    ctx.restore();
+  }
+
+  // Ghost Duet Split-Frame Composite (Left Half = Friend Photo, Right Half = Live Camera)
+  if (state.duetImageObj) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const halfW = Math.round(c.width / 2);
+    const dImg = state.duetImageObj;
+    const dRatio = dImg.width / dImg.height;
+    const slotRatio = halfW / c.height;
+    let dsx = 0, dsy = 0, dsw = dImg.width, dsh = dImg.height;
+    if (dRatio > slotRatio) {
+      dsw = Math.round(dImg.height * slotRatio);
+      dsx = Math.round((dImg.width - dsw) / 2);
+    } else {
+      dsh = Math.round(dImg.width / slotRatio);
+      dsy = Math.round((dImg.height - dsh) / 2);
+    }
+    ctx.drawImage(dImg, dsx, dsy, dsw, dsh, 0, 0, halfW, c.height);
     ctx.restore();
   }
   return c.toDataURL('image/jpeg', lowRes ? 0.72 : 0.92);
@@ -514,11 +551,14 @@ async function renderStudioCanvas() {
     frame: getActiveFrameObj(),
     bgColor: state.bgColor,
     pattern: state.pattern,
+    slotShape: state.slotShape,
     filterId: state.filterId,
     filterIntensity: state.filterIntensity,
     brightness: state.brightness,
     signature: state.signature,
+    signatureDataUrl: state.signatureDataUrl,
     showDate: state.showDate,
+    secretMessage: state.secretMessage,
     stickers: state.stickers,
     isPreview: true,
   });
@@ -673,17 +713,21 @@ async function handlePrintPhoto() {
       frame: getActiveFrameObj(),
       bgColor: state.bgColor,
       pattern: state.pattern,
+      slotShape: state.slotShape,
       filterId: state.filterId,
       filterIntensity: state.filterIntensity,
       brightness: state.brightness,
       signature: state.signature,
+      signatureDataUrl: state.signatureDataUrl,
       showDate: state.showDate,
+      secretMessage: state.secretMessage,
       stickers: state.stickers,
       doodleDataUrl: getDoodleDataUrl(),
-      isPreview: false, // 2x Retina + Stickers + Doodle baked in!
+      isPreview: false, // 2x Retina + Stickers + Doodle + QR baked in!
     });
 
     state.lastExportDataUrl = exportCanvas.toDataURL('image/png');
+    saveToLocalGallery(exportCanvas);
     const img = $('#printed-image-preview');
     const statusBadge = $('#print-status-badge');
     const modalTitle = $('#print-modal-title');
@@ -1182,6 +1226,25 @@ function bindEvents() {
   $('#checkbox-show-date').addEventListener('change', (e) => {
     state.showDate = e.target.checked;
     renderStudioCanvas();
+  });
+
+  $('#input-secret-msg')?.addEventListener('input', (e) => {
+    state.secretMessage = e.target.value;
+    renderStudioCanvas();
+  });
+
+  $('#btn-lucky-random')?.addEventListener('click', () => {
+    sound.playPop();
+    const randomFrame = BUILTIN_FRAMES[Math.floor(Math.random() * BUILTIN_FRAMES.length)];
+    const randomFilter = FILTERS[Math.floor(Math.random() * FILTERS.length)];
+    state.activeFrameId = randomFrame.id;
+    state.bgColor = randomFrame.defaultColor;
+    state.pattern = randomFrame.defaultPattern;
+    state.filterId = randomFilter.id;
+    syncPatternAndColorUI();
+    renderFrameLibrary();
+    renderStudioCanvas();
+    showToast(`Đã phối: ${randomFrame.name} + ${randomFilter.name}`, 'success');
   });
 
   // Filter Intensity Slider (0-100%)
@@ -1833,8 +1896,408 @@ async function init() {
   populateStaticControls();
   bindEvents();
   setupDoodlePen();
+  setupViralFeatures();
   lucide.createIcons();
   setView('home');
+}
+
+// ==================== VIRAL FEATURES: RING-LIGHT, POSE GUIDE, VOICE SHUTTER, SECRET QR ====================
+function setupViralFeatures() {
+  // 1. Secret QR Message Reveal on URL ?msg=...
+  const params = new URLSearchParams(window.location.search);
+  const incomingMsg = params.get('msg');
+  if (incomingMsg && incomingMsg.trim()) {
+    const modal = $('#secret-msg-modal');
+    const content = $('#secret-msg-content');
+    if (modal && content) {
+      content.textContent = incomingMsg.trim();
+      modal.classList.remove('hidden');
+      setTimeout(() => launchConfetti(), 350);
+    }
+  }
+  $('#btn-close-secret-msg')?.addEventListener('click', () => {
+    $('#secret-msg-modal')?.classList.add('hidden');
+  });
+
+  // 2. Virtual Studio Ring-Light
+  const ringModes = [
+    { name: 'Đèn', style: '' },
+    { name: 'Trắng', style: 'box-shadow: inset 0 0 0 18px rgba(255,255,255,0.95), inset 0 0 70px 24px rgba(255,255,255,0.85);' },
+    { name: 'Hồng', style: 'box-shadow: inset 0 0 0 18px rgba(255,182,217,0.95), inset 0 0 70px 24px rgba(255,133,179,0.75);' },
+    { name: 'Nắng', style: 'box-shadow: inset 0 0 0 18px rgba(255,214,138,0.95), inset 0 0 70px 24px rgba(255,190,92,0.75);' },
+    { name: 'Cyber', style: 'box-shadow: inset 0 0 0 18px rgba(199,166,255,0.95), inset 0 0 70px 24px rgba(140,224,255,0.75);' },
+  ];
+  $('#btn-ring-light')?.addEventListener('click', () => {
+    state.ringLightMode = (state.ringLightMode + 1) % ringModes.length;
+    const mode = ringModes[state.ringLightMode];
+    const overlay = $('#ring-light-overlay');
+    const label = $('#ring-light-label');
+    if (label) label.textContent = mode.name;
+    if (overlay) {
+      if (state.ringLightMode === 0) {
+        overlay.classList.add('hidden');
+        overlay.removeAttribute('style');
+      } else {
+        overlay.classList.remove('hidden');
+        overlay.setAttribute('style', mode.style);
+      }
+    }
+    sound.playPop();
+    showToast(state.ringLightMode === 0 ? 'Đã tắt Đèn Ring-Light' : `Đèn Ring-Light: ${mode.name}`, 'info');
+  });
+
+  // 3. Pose Guide Overlay (1->4 Cute Prompts)
+  const poses = [
+    'Tấm 1: Giơ chữ V cười thật tươi',
+    'Tấm 2: Thả tim đôi hoặc tim má',
+    'Tấm 3: Chống cằm hoặc che má dễ thương',
+    'Tấm 4: Nháy mắt hoặc tạo dáng cool ngầu',
+  ];
+  const updatePoseText = () => {
+    const el = $('#pose-guide-overlay');
+    if (!el) return;
+    if (!state.poseGuideOn) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    el.textContent = poses[state.capturedPhotos.length % poses.length];
+  };
+  $('#btn-pose-guide')?.addEventListener('click', () => {
+    state.poseGuideOn = !state.poseGuideOn;
+    $('#btn-pose-guide').classList.toggle('bg-butter', state.poseGuideOn);
+    updatePoseText();
+    sound.playPop();
+  });
+  setInterval(updatePoseText, 900);
+
+  // 4. Voice Shutter ("Chụp!" / "Cheese!")
+  let recognition = null;
+  $('#btn-voice-shutter')?.addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      showToast('Trình duyệt này chưa hỗ trợ chụp bằng giọng nói (hãy dùng Chrome/Safari mới nhất)!', 'error');
+      return;
+    }
+    state.voiceShutterOn = !state.voiceShutterOn;
+    $('#btn-voice-shutter').classList.toggle('bg-pinkpop', state.voiceShutterOn);
+    $('#btn-voice-shutter').classList.toggle('text-white', state.voiceShutterOn);
+    if (state.voiceShutterOn) {
+      recognition = new SR();
+      recognition.lang = 'vi-VN';
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
+        if (transcript.includes('chụp') || transcript.includes('cheese') || transcript.includes('cười') || transcript.includes('ok')) {
+          if (state.view === 'booth' && !state.isShooting) {
+            showToast('Đã nghe lệnh chụp!', 'success');
+            shootSingle();
+          }
+        }
+      };
+      recognition.onend = () => {
+        if (state.voiceShutterOn && state.view === 'booth') {
+          try { recognition.start(); } catch {}
+        }
+      };
+      try {
+        recognition.start();
+        showToast('Đã bật! Hô "Chụp" hoặc "Cheese" để chụp ảnh.', 'success');
+      } catch {
+        state.voiceShutterOn = false;
+      }
+    } else if (recognition) {
+      try { recognition.stop(); } catch {}
+      showToast('Đã tắt chụp bằng giọng nói.', 'info');
+    }
+  });
+
+  // 5. Ghost Duet Mode (Remote Split-Frame Photo)
+  $('#input-duet-photo')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        state.duetImageObj = img;
+        const overlay = $('#duet-ghost-overlay');
+        const clearBtn = $('#btn-clear-duet');
+        if (overlay) {
+          overlay.src = ev.target.result;
+          overlay.classList.remove('hidden');
+        }
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        $('#btn-duet-label')?.classList.add('bg-butter');
+        showToast('Đã bật chế độ Ghép đôi từ xa! Đứng sang nửa phải để chụp chung.', 'success');
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  });
+
+  $('#btn-clear-duet')?.addEventListener('click', () => {
+    state.duetImageObj = null;
+    $('#duet-ghost-overlay')?.classList.add('hidden');
+    $('#btn-clear-duet')?.classList.add('hidden');
+    $('#btn-duet-label')?.classList.remove('bg-butter');
+    showToast('Đã tắt chế độ Ghép đôi.', 'info');
+  });
+
+  // 6. Handwritten Signature Pad
+  const sigCanvas = $('#signature-pad-canvas');
+  if (sigCanvas) {
+    const sctx = sigCanvas.getContext('2d');
+    let sDrawing = false;
+    const getSPos = (e) => {
+      const r = sigCanvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - r.left) / r.width) * sigCanvas.width,
+        y: ((e.clientY - r.top) / r.height) * sigCanvas.height,
+      };
+    };
+    sigCanvas.addEventListener('pointerdown', (e) => {
+      sDrawing = true;
+      sigCanvas.setPointerCapture(e.pointerId);
+      const { x, y } = getSPos(e);
+      sctx.beginPath();
+      sctx.moveTo(x, y);
+    });
+    sigCanvas.addEventListener('pointermove', (e) => {
+      if (!sDrawing) return;
+      const { x, y } = getSPos(e);
+      sctx.strokeStyle = '#2D1E3E';
+      sctx.lineWidth = 4.5;
+      sctx.lineCap = 'round';
+      sctx.lineJoin = 'round';
+      sctx.lineTo(x, y);
+      sctx.stroke();
+    });
+    const endSig = () => {
+      if (!sDrawing) return;
+      sDrawing = false;
+      state.signatureDataUrl = sigCanvas.toDataURL('image/png');
+      renderStudioCanvas();
+    };
+    sigCanvas.addEventListener('pointerup', endSig);
+    sigCanvas.addEventListener('pointercancel', endSig);
+
+    $('#btn-clear-sig-pad')?.addEventListener('click', () => {
+      sctx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      state.signatureDataUrl = null;
+      renderStudioCanvas();
+      showToast('Đã xóa chữ ký tay.', 'info');
+    });
+  }
+
+  // 7. 3D Holographic K-Pop Photocard Tilt in Print Modal
+  const holoCard = $('#holo-card-3d');
+  const holoGlare = $('#holo-glare');
+  if (holoCard && holoGlare) {
+    const handleTilt = (clientX, clientY) => {
+      const rect = holoCard.getBoundingClientRect();
+      const px = (clientX - rect.left) / rect.width;
+      const py = (clientY - rect.top) / rect.height;
+      const rotY = (px - 0.5) * 24;
+      const rotX = (0.5 - py) * 20;
+      holoCard.style.transform = `rotateX(${rotX.toFixed(1)}deg) rotateY(${rotY.toFixed(1)}deg) scale(1.02)`;
+      holoGlare.style.opacity = '0.75';
+      holoGlare.style.background = `radial-gradient(circle at ${Math.round(px * 100)}% ${Math.round(py * 100)}%, rgba(255,255,255,0.85) 0%, rgba(255,133,179,0.45) 35%, rgba(140,224,255,0.45) 65%, transparent 100%)`;
+    };
+    holoCard.addEventListener('pointermove', (e) => handleTilt(e.clientX, e.clientY));
+    holoCard.addEventListener('pointerleave', () => {
+      holoCard.style.transform = 'rotateX(0deg) rotateY(0deg) scale(1)';
+      holoGlare.style.opacity = '0';
+    });
+  }
+
+  // 8. Artistic Slot Shape Switcher
+  $('#slot-shape-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-slot-shape]');
+    if (!btn) return;
+    state.slotShape = btn.dataset.slotShape;
+    $$('.slot-shape-btn').forEach((b) => {
+      b.className = `slot-shape-btn py-2 px-2 rounded-xl border-2 text-xs font-display font-bold cursor-pointer ${
+        b.dataset.slotShape === state.slotShape ? 'ring-selected bg-pinkpop/10' : 'bg-white border-ink/15'
+      }`;
+    });
+    sound.playPop();
+    renderStudioCanvas();
+  });
+
+  // 9. One-Tap Mobile Web Share API
+  $('#btn-share-photo')?.addEventListener('click', async () => {
+    if (!state.lastExportDataUrl) return;
+    try {
+      const res = await fetch(state.lastExportDataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], `TanPhotobooth-${Date.now()}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: 'Tấn Photobooth',
+          text: 'Ảnh chụp lấy liền từ Tấn Photobooth!',
+          files: [file],
+        });
+        showToast('Đã mở bảng chia sẻ!', 'success');
+      } else {
+        const a = document.createElement('a');
+        a.href = state.lastExportDataUrl;
+        a.download = `TanPhotobooth-${Date.now()}.png`;
+        a.click();
+        showToast('Thiết bị chưa hỗ trợ chia sẻ trực tiếp — đã tải ảnh về máy!', 'info');
+      }
+    } catch {
+      // User cancelled share sheet
+    }
+  });
+
+  // 10. My Memories Local Gallery Modal
+  const renderGallery = () => {
+    const grid = $('#gallery-grid');
+    if (!grid) return;
+    let items = [];
+    try { items = JSON.parse(localStorage.getItem('tan_pb_gallery') || '[]'); } catch {}
+    if (!items.length) {
+      grid.innerHTML = `<div class="col-span-full text-center py-10 text-sm text-ink/55">Chưa có ảnh nào trong Album. Hãy chụp và xuất ảnh đầu tiên nhé!</div>`;
+      return;
+    }
+    grid.innerHTML = items.map((item, idx) => `
+      <div class="bg-white rounded-2xl border-2 border-ink/15 p-2 flex flex-col gap-2">
+        <img src="${item.src}" class="w-full h-44 object-contain rounded-xl bg-cream" />
+        <div class="flex items-center justify-between text-[11px] text-ink/60 px-1">
+          <span>${item.date}</span>
+          <div class="flex items-center gap-2">
+            <a href="${item.src}" download="TanPhotobooth-${idx + 1}.jpg" class="font-bold text-pinkdeep hover:underline">Tải</a>
+            <button data-del-gallery="${idx}" class="font-bold text-red-500 hover:underline cursor-pointer">Xóa</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  };
+
+  $('#btn-open-gallery')?.addEventListener('click', () => {
+    renderGallery();
+    $('#gallery-modal')?.classList.remove('hidden');
+  });
+  $('#btn-close-gallery')?.addEventListener('click', () => {
+    $('#gallery-modal')?.classList.add('hidden');
+  });
+  $('#gallery-grid')?.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del-gallery]');
+    if (!del) return;
+    let items = [];
+    try { items = JSON.parse(localStorage.getItem('tan_pb_gallery') || '[]'); } catch {}
+    items.splice(Number(del.dataset.delGallery), 1);
+    try { localStorage.setItem('tan_pb_gallery', JSON.stringify(items)); } catch {}
+    renderGallery();
+  });
+
+  // 11. TikTok Live Camera Effects (Sparkle, Hearts, Snow, Prism)
+  $$('.cam-fx-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.cameraFx = btn.dataset.camFx;
+      $$('.cam-fx-btn').forEach((b) => {
+        const active = b.dataset.camFx === state.cameraFx;
+        b.className = `cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 text-xs font-display font-bold cursor-pointer ${
+          active ? 'border-ink bg-pinkpop text-white' : 'border-ink/20 bg-white text-ink'
+        }`;
+      });
+      sound.playPop();
+    });
+  });
+
+  const fxCanvas = $('#camera-fx-canvas');
+  if (fxCanvas) {
+    fxCanvas.width = 640;
+    fxCanvas.height = 480;
+    const fctx = fxCanvas.getContext('2d');
+    const particles = Array.from({ length: 26 }, () => ({
+      x: Math.random() * 640,
+      y: Math.random() * 480,
+      r: 3 + Math.random() * 7,
+      vy: 0.4 + Math.random() * 1.1,
+      vx: (Math.random() - 0.5) * 0.6,
+      phase: Math.random() * Math.PI * 2,
+    }));
+
+    const drawFxFrame = () => {
+      fctx.clearRect(0, 0, 640, 480);
+      if (state.view === 'booth' && state.cameraFx && state.cameraFx !== 'none') {
+        if (state.cameraFx === 'prism') {
+          const g = fctx.createLinearGradient(0, 0, 640, 480);
+          g.addColorStop(0, 'rgba(255, 133, 179, 0.22)');
+          g.addColorStop(0.35, 'rgba(255, 229, 143, 0.14)');
+          g.addColorStop(0.7, 'rgba(140, 224, 255, 0.22)');
+          g.addColorStop(1, 'rgba(199, 166, 255, 0.24)');
+          fctx.fillStyle = g;
+          fctx.fillRect(0, 0, 640, 480);
+        } else {
+          for (const p of particles) {
+            p.phase += 0.05;
+            if (state.cameraFx === 'hearts') {
+              p.y -= p.vy;
+              if (p.y < -20) { p.y = 500; p.x = Math.random() * 640; }
+              fctx.save();
+              fctx.translate(p.x + Math.sin(p.phase) * 8, p.y);
+              fctx.fillStyle = 'rgba(255, 111, 168, 0.72)';
+              const s = p.r * 1.3;
+              fctx.beginPath();
+              fctx.moveTo(0, s * 0.3);
+              fctx.bezierCurveTo(-s, -s * 0.5, -s * 1.2, s * 0.6, 0, s * 1.2);
+              fctx.bezierCurveTo(s * 1.2, s * 0.6, s, -s * 0.5, 0, s * 0.3);
+              fctx.fill();
+              fctx.restore();
+            } else if (state.cameraFx === 'snow') {
+              p.y += p.vy;
+              p.x += Math.sin(p.phase) * 0.5;
+              if (p.y > 500) { p.y = -10; p.x = Math.random() * 640; }
+              fctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+              fctx.beginPath();
+              fctx.arc(p.x, p.y, p.r * 0.65, 0, Math.PI * 2);
+              fctx.fill();
+            } else if (state.cameraFx === 'sparkle') {
+              const alpha = 0.35 + 0.65 * Math.abs(Math.sin(p.phase));
+              fctx.save();
+              fctx.translate(p.x, p.y);
+              fctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+              const s = p.r * 1.1;
+              fctx.beginPath();
+              fctx.moveTo(0, -s); fctx.quadraticCurveTo(0, 0, s, 0);
+              fctx.quadraticCurveTo(0, 0, 0, s); fctx.quadraticCurveTo(0, 0, -s, 0);
+              fctx.quadraticCurveTo(0, 0, 0, -s);
+              fctx.fill();
+              fctx.restore();
+            }
+          }
+        }
+      }
+      requestAnimationFrame(drawFxFrame);
+    };
+    requestAnimationFrame(drawFxFrame);
+  }
+}
+
+function saveToLocalGallery(exportCanvas) {
+  try {
+    const thumb = document.createElement('canvas');
+    const maxW = 540;
+    const scale = Math.min(1, maxW / exportCanvas.width);
+    thumb.width = Math.round(exportCanvas.width * scale);
+    thumb.height = Math.round(exportCanvas.height * scale);
+    thumb.getContext('2d').drawImage(exportCanvas, 0, 0, thumb.width, thumb.height);
+    const src = thumb.toDataURL('image/jpeg', 0.82);
+    let items = [];
+    try { items = JSON.parse(localStorage.getItem('tan_pb_gallery') || '[]'); } catch {}
+    const now = new Date();
+    const date = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    items.unshift({ src, date });
+    if (items.length > 10) items = items.slice(0, 10);
+    localStorage.setItem('tan_pb_gallery', JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 init();

@@ -37,9 +37,31 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawCoverImage(ctx, img, x, y, w, h, radius = 14) {
+function drawSlotClipPath(ctx, x, y, w, h, radius = 14, shape = 'rounded') {
+  if (shape === 'square') {
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.closePath();
+  } else if (shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.closePath();
+  } else if (shape === 'arch') {
+    const r = w / 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.arc(x + r, y + r, r, Math.PI, 0, false);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+  } else {
+    drawRoundedRect(ctx, x, y, w, h, radius);
+  }
+}
+
+function drawCoverImage(ctx, img, x, y, w, h, radius = 14, shape = 'rounded') {
   ctx.save();
-  drawRoundedRect(ctx, x, y, w, h, radius);
+  drawSlotClipPath(ctx, x, y, w, h, radius, shape);
   ctx.clip();
 
   const imgRatio = img.width / img.height;
@@ -448,11 +470,14 @@ export async function renderPhotoboothCanvas(canvas, options) {
     frame = null,
     bgColor = '#141416',
     pattern = 'none',
+    slotShape = 'rounded',
     filterId = 'photoism-orig',
     filterIntensity = 100,
     brightness = 103,
     signature = 'TẤN PHOTOBOOTH',
+    signatureDataUrl = null,
     showDate = true,
+    secretMessage = '',
     stickers = [],
     doodleDataUrl = null,
     isPreview = false,
@@ -492,7 +517,7 @@ export async function renderPhotoboothCanvas(canvas, options) {
     const photoSrc = photos[i];
 
     ctx.save();
-    drawRoundedRect(ctx, slot.x, slot.y, slot.w, slot.h, slotRadius);
+    drawSlotClipPath(ctx, slot.x, slot.y, slot.w, slot.h, slotRadius, slotShape);
     ctx.fillStyle = '#F3F4F6';
     ctx.fill();
     ctx.restore();
@@ -503,7 +528,7 @@ export async function renderPhotoboothCanvas(canvas, options) {
         // Base natural image
         ctx.save();
         ctx.filter = `brightness(${brightnessVal})`;
-        drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, slotRadius);
+        drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, slotRadius, slotShape);
         ctx.restore();
 
         // Blended filtered pass at exact intensity (0-100%)
@@ -511,7 +536,7 @@ export async function renderPhotoboothCanvas(canvas, options) {
           ctx.save();
           ctx.globalAlpha = intensity;
           ctx.filter = combinedFilter;
-          drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, slotRadius);
+          drawCoverImage(ctx, img, slot.x, slot.y, slot.w, slot.h, slotRadius, slotShape);
           ctx.restore();
         }
 
@@ -545,7 +570,16 @@ export async function renderPhotoboothCanvas(canvas, options) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  if (signature && signature.trim()) {
+  if (signatureDataUrl) {
+    try {
+      const sigImg = await loadImage(signatureDataUrl);
+      const sigH = 64;
+      const sigW = Math.min(layout.width * 0.55, (sigImg.width / sigImg.height) * sigH);
+      ctx.drawImage(sigImg, (layout.width - sigW) / 2, footerCenterY - sigH / 2 - (showDate ? 14 : 0), sigW, sigH);
+    } catch {
+      // Fallback to text signature
+    }
+  } else if (signature && signature.trim()) {
     ctx.font = '700 40px "Caveat", cursive';
     ctx.fillText(signature.trim(), layout.width / 2, footerCenterY - (showDate ? 14 : 0));
   }
@@ -592,6 +626,29 @@ export async function renderPhotoboothCanvas(canvas, options) {
       ctx.drawImage(doodleImg, 0, 0, layout.width, layout.height);
     } catch {
       // Ignore invalid doodle image
+    }
+  }
+
+  // 8. Secret Message QR Code Badge (Bottom-Right Footer)
+  if (secretMessage && secretMessage.trim()) {
+    try {
+      const targetUrl = `https://tan-photobooth.onrender.com/?msg=${encodeURIComponent(secretMessage.trim())}`;
+      const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(targetUrl)}`;
+      const qrImg = await loadImage(qrSrc);
+      const qrSize = layout.width >= 800 ? 112 : 92;
+      const qx = layout.width - qrSize - 24;
+      const qy = layout.height - qrSize - 22;
+      ctx.save();
+      drawRoundedRect(ctx, qx - 6, qy - 6, qrSize + 12, qrSize + 12, 12);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#2D1E3E';
+      ctx.stroke();
+      ctx.drawImage(qrImg, qx, qy, qrSize, qrSize);
+      ctx.restore();
+    } catch {
+      // Ignore offline QR load failure
     }
   }
 
@@ -741,10 +798,12 @@ export async function exportPhotoLiveVideo(options) {
     frame = null,
     bgColor = '#141416',
     pattern = 'none',
+    slotShape = 'rounded',
     filterId = 'photoism-orig',
     filterIntensity = 100,
     brightness = 103,
     signature = 'TẤN PHOTOBOOTH',
+    signatureDataUrl = null,
     showDate = true,
     stickers = [],
     onProgress = () => {},
