@@ -1323,7 +1323,7 @@ function bindEvents() {
     renderStickerPickerGrid();
   });
 
-  // Helper: Automatic Edge Flood-Fill Background Remover for Uploaded Stickers
+  // Helper: Automatic Edge Flood-Fill Background Remover for Uploaded Stickers & Idol Duet
   const removeStickerBackground = (dataUrl, tolerance = 46) =>
     new Promise((resolve) => {
       const img = new Image();
@@ -1428,6 +1428,7 @@ function bindEvents() {
       img.onerror = () => resolve(dataUrl);
       img.src = dataUrl;
     });
+  window.__removeStickerBg = removeStickerBackground;
 
   // Upload Real PNG Stickers (with optional automatic background removal, saved to IndexedDB)
   $('#input-upload-stickers').addEventListener('change', async (e) => {
@@ -2087,39 +2088,108 @@ function setupViralFeatures() {
     $('#input-duet-photo')?.click();
   });
 
+  // Helper: Generate an instant built-in Aesthetic Idol Photocard Standee (ready to shoot in 1 click!)
+  const generateIdolStandeeDataUrl = (idolName, isKr) => {
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 640;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 480, 640);
+    if (isKr) {
+      g.addColorStop(0, '#FFD6EC');
+      g.addColorStop(0.5, '#E4D4FF');
+      g.addColorStop(1, '#D4F1FF');
+    } else {
+      g.addColorStop(0, '#FFF0F6');
+      g.addColorStop(0.5, '#FFE58F');
+      g.addColorStop(1, '#FFD6E7');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 480, 640);
+
+    // Subtle studio spotlight
+    const spot = ctx.createRadialGradient(240, 260, 40, 240, 260, 260);
+    spot.addColorStop(0, 'rgba(255,255,255,0.75)');
+    spot.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, 480, 640);
+
+    // Stylized Idol Silhouette + Heart Pose Badge
+    ctx.fillStyle = '#2D1E3E';
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.arc(240, 215, 76, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(240, 445, 138, 155, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(102, 445, 276, 195);
+    ctx.globalAlpha = 1;
+
+    // VIP Photocard Label
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(36, 480, 408, 96);
+    ctx.strokeStyle = '#2D1E3E';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(36, 480, 408, 96);
+
+    ctx.fillStyle = '#FF5C98';
+    ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isKr ? 'K-POP IDOL COLLAB' : 'V-POP IDOL COLLAB', 240, 512);
+
+    ctx.fillStyle = '#2D1E3E';
+    ctx.font = '700 30px "Fredoka", sans-serif';
+    ctx.fillText(idolName.toUpperCase(), 240, 552);
+    return c.toDataURL('image/png');
+  };
+
+  let pendingIdolKey = null;
+  const applyDuetDataUrl = (dataUrl, label) => {
+    const img = new Image();
+    img.onload = () => {
+      state.duetImageObj = img;
+      const overlay = $('#duet-ghost-overlay');
+      const clearBtn = $('#btn-clear-duet');
+      if (overlay) {
+        overlay.src = dataUrl;
+        overlay.classList.remove('hidden');
+      }
+      if (clearBtn) clearBtn.classList.remove('hidden');
+      $('#duet-modal')?.classList.add('hidden');
+      $('#btn-duet-label')?.classList.add('bg-butter');
+      showToast(`Đã bật Ghép đôi cùng ${label}! Đứng sang nửa phải để chụp ngay.`, 'success');
+    };
+    img.src = dataUrl;
+  };
+
   $('#duet-modal')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-idol-name]');
     if (!btn) return;
     const idol = btn.dataset.idolName;
+    const isKr = krIdols.includes(idol);
+    pendingIdolKey = `tan_pb_idol_${idol}`;
     state.signature = `WITH ${idol.toUpperCase()}`;
     const sigInput = $('#input-signature');
     if (sigInput) sigInput.value = state.signature;
-    window.open(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(idol + ' photobooth portrait selfie')}`, '_blank');
-    showToast(`Đã mở tìm ảnh ${idol} & gắn chữ ký "${state.signature}". Tải ảnh về rồi bấm Tải ảnh từ máy để ghép đôi!`, 'success');
+
+    // Load saved fixed photo for this Idol if available, otherwise use instant built-in standee
+    let savedPhoto = null;
+    try { savedPhoto = localStorage.getItem(pendingIdolKey); } catch {}
+    const dataUrl = savedPhoto || generateIdolStandeeDataUrl(idol, isKr);
+    applyDuetDataUrl(dataUrl, idol);
   });
 
-  $('#input-duet-photo')?.addEventListener('change', (e) => {
+  $('#input-duet-photo')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        state.duetImageObj = img;
-        const overlay = $('#duet-ghost-overlay');
-        const clearBtn = $('#btn-clear-duet');
-        if (overlay) {
-          overlay.src = ev.target.result;
-          overlay.classList.remove('hidden');
-        }
-        if (clearBtn) clearBtn.classList.remove('hidden');
-        $('#duet-modal')?.classList.add('hidden');
-        $('#btn-duet-label')?.classList.add('bg-butter');
-        showToast('Đã bật chế độ Ghép đôi! Đứng sang nửa phải để chụp chung khung hình.', 'success');
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
+    const rawDataUrl = await new Promise((res) => {
+      const r = new FileReader();
+      r.onload = (ev) => res(ev.target.result);
+      r.readAsDataURL(file);
+    });
+    // Automatically remove background so the Idol cutout blends right into your camera!
+    const cutoutUrl = window.__removeStickerBg ? await window.__removeStickerBg(rawDataUrl, 54) : rawDataUrl;
+    if (pendingIdolKey) {
+      try { localStorage.setItem(pendingIdolKey, cutoutUrl); } catch {}
+    }
+    applyDuetDataUrl(cutoutUrl, 'Idol (đã tự tách nền)');
     e.target.value = '';
   });
 
