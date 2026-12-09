@@ -1,9 +1,9 @@
 // PuriPop! Booth — Main Application Controller
 import { sound } from './sound.js?v=113';
 import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=113';
-import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=113';
+import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=126';
 import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=113';
-import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=121';
+import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=126';
 
 const ADMIN_PIN = '1234';
 
@@ -2063,7 +2063,41 @@ function setupViralFeatures() {
     }
   });
 
-  // 5. Ghost Duet Mode (Remote Split-Frame Photo)
+  // 5. Ghost Duet Mode (Remote Split-Frame Photo + VN & Korea Idol Picker)
+  const vnIdols = ['Sơn Tùng M-TP', 'Jack - J97', 'HIEUTHUHAI', 'MONO', 'Quang Hùng MasterD', 'Rhyder', 'Dương Domic', 'tlinh', 'Phương Ly', 'Negav'];
+  const krIdols = ['Jungkook (BTS)', 'V (BTS)', 'Jennie (BLACKPINK)', 'Lisa (BLACKPINK)', 'Jisoo (BLACKPINK)', 'Rosé (BLACKPINK)', 'Wonyoung (IVE)', 'Karina (aespa)', 'Cha Eun-woo', 'Faker (T1)'];
+
+  const renderIdolList = (elId, list) => {
+    const el = $(elId);
+    if (!el) return;
+    el.innerHTML = list.map((name) => `
+      <button data-idol-name="${escapeHtml(name)}" class="px-3 py-1.5 rounded-full bg-white border-2 border-ink/20 hover:border-pinkdeep hover:bg-pinkpop/10 text-xs font-display font-bold cursor-pointer transition-all">${escapeHtml(name)}</button>
+    `).join('');
+  };
+  renderIdolList('#idol-vn-list', vnIdols);
+  renderIdolList('#idol-kr-list', krIdols);
+
+  $('#btn-duet-label')?.addEventListener('click', () => {
+    $('#duet-modal')?.classList.remove('hidden');
+  });
+  $('#btn-close-duet-modal')?.addEventListener('click', () => {
+    $('#duet-modal')?.classList.add('hidden');
+  });
+  $('#btn-duet-pick-file')?.addEventListener('click', () => {
+    $('#input-duet-photo')?.click();
+  });
+
+  $('#duet-modal')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-idol-name]');
+    if (!btn) return;
+    const idol = btn.dataset.idolName;
+    state.signature = `WITH ${idol.toUpperCase()}`;
+    const sigInput = $('#input-signature');
+    if (sigInput) sigInput.value = state.signature;
+    window.open(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(idol + ' photobooth portrait selfie')}`, '_blank');
+    showToast(`Đã mở tìm ảnh ${idol} & gắn chữ ký "${state.signature}". Tải ảnh về rồi bấm Tải ảnh từ máy để ghép đôi!`, 'success');
+  });
+
   $('#input-duet-photo')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2079,8 +2113,9 @@ function setupViralFeatures() {
           overlay.classList.remove('hidden');
         }
         if (clearBtn) clearBtn.classList.remove('hidden');
+        $('#duet-modal')?.classList.add('hidden');
         $('#btn-duet-label')?.classList.add('bg-butter');
-        showToast('Đã bật chế độ Ghép đôi từ xa! Đứng sang nửa phải để chụp chung.', 'success');
+        showToast('Đã bật chế độ Ghép đôi! Đứng sang nửa phải để chụp chung khung hình.', 'success');
       };
       img.src = ev.target.result;
     };

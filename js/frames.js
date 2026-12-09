@@ -98,8 +98,9 @@ export const PATTERNS = [
 ];
 
 export const FRAME_CATEGORIES = [
-  { id: 'all', name: 'Tất cả (130)' },
-  { id: 'cartoon', name: 'Hoạt Hình Cute 🧸' },
+  { id: 'all', name: 'Tất cả (145)' },
+  { id: 'hot-trend', name: 'Hot Trend Mới (15)' },
+  { id: 'cartoon', name: 'Hoạt Hình Cute' },
   { id: 'love', name: 'Tình Yêu & Couple' },
   { id: 'party', name: 'Sinh Nhật & Party' },
   { id: 'holiday', name: 'Noel, Tết & Lễ Hội' },
@@ -115,6 +116,22 @@ export const FRAME_CATEGORIES = [
 ];
 
 const CURATED_104 = [
+  // === 15 KHUNG HOT TREND MỚI (2X RETINA SẮC NÉT) ===
+  ['ht-kitty-polka', 'Kitty Polka Dot Pink', 'hot-trend', 'Hot Trend', '#FF99C8', '#B81D4E', '#E11D48', 'ht-kitty-polka', 'dots'],
+  ['ht-cloud-mint', 'Kawaii Cloud & Mint', 'hot-trend', 'Hot Trend', '#FF9EC7', '#1B6B5C', '#4ECDC4', 'ht-cloud-mint', 'dots'],
+  ['ht-rockstar', 'Music Rockstar Checkered', 'hot-trend', 'Hot Trend', '#111114', '#FFFFFF', '#E11D48', 'ht-rockstar', 'none'],
+  ['ht-red-noir', 'Red Heart Noir Collab', 'hot-trend', 'Hot Trend', '#141115', '#FF3B5C', '#FF3B5C', 'ht-red-noir', 'none'],
+  ['ht-viva-magenta', 'Viva Magenta Lovely', 'hot-trend', 'Hot Trend', '#BE123C', '#FFF1F2', '#FDA4AF', 'ht-scallop-love', 'none'],
+  ['ht-valentine-pink', 'Happy Valentine Pink', 'hot-trend', 'Hot Trend', '#FFE4EC', '#BE123C', '#F43F5E', 'ht-scallop-love', 'hearts'],
+  ['ht-sky-grid', 'Sky Cloud Blue Grid', 'hot-trend', 'Hot Trend', '#E0F2FE', '#1D4ED8', '#60A5FA', 'ht-sky-grid', 'checkered'],
+  ['ht-march8-cloud', 'Pastel Pink Cloud 8/3', 'hot-trend', 'Hot Trend', '#FFD9EC', '#9D174D', '#F472B6', 'ht-march8-cloud', 'hearts'],
+  ['ht-gaming-pink', 'Cyber Pink Gaming VIP', 'hot-trend', 'Hot Trend', '#FF7AB8', '#18181B', '#18181B', 'ht-gaming-pink', 'dots'],
+  ['ht-esports-crown', 'Victory Crown Pink', 'hot-trend', 'Hot Trend', '#FFE4F1', '#18181B', '#FF4D94', 'ht-gaming-pink', 'none'],
+  ['ht-first-love', 'First Love Y2K Chrome', 'hot-trend', 'Hot Trend', '#FFE8F4', '#D9468F', '#C084FC', 'ht-first-love', 'none'],
+  ['ht-kitty-limited', 'Kitty Red & White Limited', 'hot-trend', 'Hot Trend', '#FFFFFF', '#E11D48', '#FF2E63', 'ht-kitty-limited', 'none'],
+  ['ht-leopard-bow', 'Leopard Star Satin Bow', 'hot-trend', 'Hot Trend', '#FFF9FB', '#2D1E3E', '#F472B6', 'ht-leopard-bow', 'none'],
+  ['ht-pink-gingham', 'Pastel Kitty Gingham', 'hot-trend', 'Hot Trend', '#FFE6F0', '#9D174D', '#FF85B3', 'ht-kitty-polka', 'checkered'],
+  ['ht-retro-ipod', 'Retro Y2K Film & Checker', 'hot-trend', 'Hot Trend', '#111114', '#FFFFFF', '#8CE0FF', 'ht-retro-ipod', 'none'],
   ['photoism-black', 'Photoism Matte Black', 'photoism', 'Photoism', '#141416', '#FFFFFF', '#FFFFFF', 'photoism', 'none'],
   ['photoism-ivory', 'Photoism Warm Ivory', 'photoism', 'Photoism', '#FAF7F2', '#262320', '#262320', 'photoism', 'none'],
   ['photoism-gray', 'Photoism Stone Gray', 'photoism', 'Photoism', '#D8DBE0', '#1E2024', '#1E2024', 'photoism', 'none'],

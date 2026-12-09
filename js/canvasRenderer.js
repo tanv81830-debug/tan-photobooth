@@ -1,5 +1,5 @@
 // High-Resolution HTML5 Canvas Renderer for PuriPop! Booth (2x Retina + Film Grain + SVG Stickers)
-import { LAYOUTS, FILTERS } from './frames.js?v=113';
+import { LAYOUTS, FILTERS } from './frames.js?v=126';
 
 const MAX_IMAGE_CACHE = 60;
 const imageCache = new Map();
@@ -458,6 +458,138 @@ function drawBuiltinDecor(ctx, layout, frame) {
     ctx.fillText(cfg.corners[1], width - 34, 34);
     ctx.fillText(cfg.corners[2], 34, height - 34);
     ctx.fillText(cfg.corners[3], width - 34, height - 34);
+  } else if (decor && decor.startsWith('ht-')) {
+    // 2x Retina Crisp Vector Hot-Trend Frames
+    const drawCheckerBar = (yPos, hBar, sq = 16) => {
+      for (let x = 0; x < width; x += sq) {
+        const isEven = Math.floor(x / sq) % 2 === 0;
+        ctx.fillStyle = isEven ? '#FFFFFF' : '#111114';
+        ctx.fillRect(x, yPos, sq, hBar / 2);
+        ctx.fillStyle = isEven ? '#111114' : '#FFFFFF';
+        ctx.fillRect(x, yPos + hBar / 2, sq, hBar / 2);
+      }
+    };
+    const drawFourStar = (cx, cy, r, fill, stroke = null) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.quadraticCurveTo(cx, cy, cx + r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy + r);
+      ctx.quadraticCurveTo(cx, cy, cx - r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy - r);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.restore();
+    };
+    const drawBow = (cx, cy, s, fill) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#2D1E3E';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(-s * 0.75, 0, s * 0.75, s * 0.48, -0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(s * 0.75, 0, s * 0.75, s * 0.48, 0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.32, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    };
+
+    if (decor === 'ht-rockstar' || decor === 'ht-retro-ipod') {
+      drawCheckerBar(0, 26, 18);
+      drawCheckerBar(height - 26, 26, 18);
+      drawFourStar(38, 56, 16, '#FFFFFF');
+      drawFourStar(width - 38, height - 56, 18, frame.accentColor || '#E11D48');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(decor === 'ht-rockstar' ? 'MUSIC ROCKSTAR  •  LIMITED' : 'RETRO FILM  •  Y2K EDITION', width / 2, 42);
+    } else if (decor === 'ht-red-noir') {
+      ctx.strokeStyle = '#FF3B5C';
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, 14, 14, width - 28, height - 28, 16);
+      ctx.stroke();
+      ctx.fillStyle = '#FF3B5C';
+      ctx.font = '700 20px "Caveat", cursive';
+      ctx.fillText('xoxo  •  COLLAB EDITION  •  xoxo', width / 2, 30);
+      drawFourStar(36, height - 42, 14, '#FF3B5C');
+      drawFourStar(width - 36, height - 42, 14, '#FF3B5C');
+    } else if (decor === 'ht-scallop-love') {
+      // Crisp scalloped lace inner border
+      ctx.strokeStyle = frame.accentColor || '#FDA4AF';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([14, 8]);
+      drawRoundedRect(ctx, 14, 14, width - 28, height - 28, 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = frame.textColor || '#FFF1F2';
+      ctx.font = '700 26px "Caveat", cursive';
+      ctx.fillText('Lovely  •  Sweet Memories', width / 2, 28);
+    } else if (decor === 'ht-kitty-polka' || decor === 'ht-kitty-limited') {
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = 5;
+      drawRoundedRect(ctx, 10, 10, width - 20, height - 20, 16);
+      ctx.stroke();
+      drawBow(46, 30, 16, '#FF2E63');
+      drawBow(width - 46, 30, 16, '#FF2E63');
+      drawBow(46, height - 36, 16, '#FF2E63');
+      drawBow(width - 46, height - 36, 16, '#FF2E63');
+      ctx.fillStyle = frame.textColor || '#B81D4E';
+      ctx.font = '800 18px "Fredoka", sans-serif';
+      ctx.fillText('KAWAII KITTY  •  LIMITED', width / 2, 28);
+    } else if (decor === 'ht-cloud-mint' || decor === 'ht-sky-grid' || decor === 'ht-march8-cloud') {
+      // Crisp vector clouds at top & bottom corners
+      const drawCloud = (cx, cy, s, col) => {
+        ctx.save();
+        ctx.fillStyle = col;
+        ctx.strokeStyle = frame.textColor || '#1D4ED8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx - s * 0.6, cy, s * 0.55, 0, Math.PI * 2);
+        ctx.arc(cx, cy - s * 0.25, s * 0.7, 0, Math.PI * 2);
+        ctx.arc(cx + s * 0.65, cy, s * 0.52, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+      drawCloud(48, 32, 16, '#FFFFFF');
+      drawCloud(width - 48, 32, 16, '#FFFFFF');
+      drawCloud(52, height - 34, 18, '#FFFFFF');
+      drawCloud(width - 52, height - 34, 18, '#FFFFFF');
+      drawFourStar(width / 2 - 120, 28, 10, '#FFE58F', '#2D1E3E');
+      drawFourStar(width / 2 + 120, 28, 10, '#FFE58F', '#2D1E3E');
+      ctx.fillStyle = frame.textColor || '#1D4ED8';
+      ctx.font = '700 18px "Fredoka", sans-serif';
+      ctx.fillText(decor === 'ht-march8-cloud' ? 'SWEET CLOUD  •  PASTEL' : 'DREAMY SKY  •  CLOUD BOOTH', width / 2, 28);
+    } else if (decor === 'ht-gaming-pink') {
+      ctx.strokeStyle = '#18181B';
+      ctx.lineWidth = 6;
+      drawRoundedRect(ctx, 10, 10, width - 20, height - 20, 14);
+      ctx.stroke();
+      drawFourStar(38, 30, 15, '#FFFFFF', '#18181B');
+      drawFourStar(width - 38, 30, 15, '#FFFFFF', '#18181B');
+      drawFourStar(38, height - 34, 15, '#FFE58F', '#18181B');
+      drawFourStar(width - 38, height - 34, 15, '#FFE58F', '#18181B');
+      ctx.fillStyle = '#18181B';
+      ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('VICTORY COLLAB  •  VIP EDITION', width / 2, 28);
+    } else if (decor === 'ht-first-love' || decor === 'ht-leopard-bow') {
+      ctx.strokeStyle = frame.accentColor || '#F472B6';
+      ctx.lineWidth = 4;
+      drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 18);
+      ctx.stroke();
+      drawBow(44, 30, 15, '#FF99C8');
+      drawBow(width - 44, 30, 15, '#FF99C8');
+      drawFourStar(42, height - 36, 16, '#FFFFFF', '#D9468F');
+      drawFourStar(width - 42, height - 36, 16, '#FFFFFF', '#D9468F');
+      ctx.fillStyle = frame.textColor || '#D9468F';
+      ctx.font = '700 22px "Caveat", cursive';
+      ctx.fillText(decor === 'ht-first-love' ? 'Photogenic  •  First Love' : 'Coquette  •  Satin Bow', width / 2, 28);
+    }
   }
 
   ctx.restore();
