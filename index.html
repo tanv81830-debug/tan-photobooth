@@ -359,9 +359,9 @@
               </div>
             </div>
 
-            <!-- Live Video Frame (iOS Safari Centered 4:3 Container) -->
+            <!-- Live Video Frame (iOS Safari Inline-Locked 4:3 Container) -->
             <div class="relative w-full aspect-[4/3] sm:max-h-[54vh] mx-auto rounded-2xl overflow-hidden bg-ink border-[3px] border-ink shadow-inner">
-              <video id="camera-video" autoplay playsinline webkit-playsinline muted class="absolute inset-0 w-full h-full object-cover object-center"></video>
+              <video id="camera-video" autoplay playsinline webkit-playsinline muted disablepictureinpicture x-webkit-airplay="deny" controlslist="nodownload nofullscreen noremoteplayback" class="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"></video>
 
               <!-- Portrait Room Blur Vignette Overlay -->
               <div id="room-blur-overlay" class="hidden pointer-events-none absolute inset-0 z-[9]" style="backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); mask-image: radial-gradient(ellipse 52% 62% at 50% 48%, transparent 55%, black 100%); -webkit-mask-image: radial-gradient(ellipse 52% 62% at 50% 48%, transparent 55%, black 100%);"></div>
@@ -998,6 +998,6 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script type="module" src="./js/app.js?v=134"></script>
+  <script type="module" src="./js/app.js?v=135"></script>
 </body>
 </html>
