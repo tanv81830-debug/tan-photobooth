@@ -218,21 +218,17 @@ async function startCamera(forceRestart = false) {
     }
 
     state.stream = stream;
+    video.controls = false;
     video.playsInline = true;
     video.setAttribute('playsinline', 'true');
     video.setAttribute('webkit-playsinline', 'true');
     video.muted = true;
     video.autoplay = true;
     video.srcObject = stream;
-    try {
-      await new Promise((resolve) => {
-        if (video.readyState >= 1) return resolve();
-        video.onloadedmetadata = () => resolve();
-        setTimeout(resolve, 1200);
-      });
-      await video.play();
-    } catch {
-      // Ignore autoplay interruption
+    // Call play() immediately without extra await so iOS Safari keeps inline playback without fullscreen player
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
     }
     fallback.classList.add('hidden');
     applyCameraFilter();
