@@ -84,6 +84,9 @@
   <!-- Full-screen Confetti Celebration Canvas -->
   <canvas id="confetti-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-[120]"></canvas>
 
+  <!-- Virtual Studio Ring-Light Glow Overlay -->
+  <div id="ring-light-overlay" class="hidden fixed inset-0 pointer-events-none z-[90] transition-all duration-300"></div>
+
   <!-- Full-screen Camera Flash Overlay -->
   <div id="flash-overlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-[100]"></div>
 
@@ -120,6 +123,10 @@
 
       <!-- Right Actions -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-open-gallery" title="Album kỷ niệm" class="btn-candy btn-white w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+          <i data-lucide="images" class="w-4 h-4 shrink-0"></i>
+          <span class="hidden sm:inline">Album</span>
+        </button>
         <button id="btn-toggle-music" title="Nhạc nền" class="btn-candy btn-lavender w-11 h-11 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="music" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Nhạc nền</span>
@@ -301,6 +308,31 @@
                   <button data-shots="8" class="shots-btn px-2.5 py-1 rounded-full text-ink/70 cursor-pointer">8 tấm</button>
                 </div>
 
+                <!-- Ghost Duet Mode (Remote Split-Frame Couple/Bestie Photo) -->
+                <label id="btn-duet-label" title="Chụp ghép đôi từ xa" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="users" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                  <span id="duet-btn-text" class="hidden sm:inline">Ghép đôi</span>
+                  <input id="input-duet-photo" type="file" accept="image/*" class="hidden" />
+                </label>
+
+                <!-- Virtual Ring-Light Toggle -->
+                <button id="btn-ring-light" title="Đèn Ring-Light ảo" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="lightbulb" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                  <span id="ring-light-label" class="hidden sm:inline">Đèn</span>
+                </button>
+
+                <!-- Pose Guide Toggle -->
+                <button id="btn-pose-guide" title="Gợi ý dáng chụp 1→4" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="user-check" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                  <span class="hidden sm:inline">Dáng</span>
+                </button>
+
+                <!-- Voice Shutter Toggle -->
+                <button id="btn-voice-shutter" title="Hô Chụp/Cheese để chụp" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="mic" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                  <span class="hidden sm:inline">Nói</span>
+                </button>
+
                 <!-- Switch Front/Rear Camera (Mobile & Multi-cam) -->
                 <button id="btn-switch-camera" title="Đổi camera trước/sau" class="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
                   <i data-lucide="switch-camera" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
@@ -318,6 +350,13 @@
             <!-- Live Video Frame -->
             <div class="relative aspect-[4/3] max-h-[40dvh] sm:max-h-[54vh] mx-auto w-full rounded-2xl overflow-hidden bg-ink border-[3px] border-ink shadow-inner">
               <video id="camera-video" autoplay playsinline webkit-playsinline muted class="w-full h-full object-cover scale-x-[-1] transition-[filter] duration-200"></video>
+
+              <!-- Live TikTok AR Effects Canvas Overlay -->
+              <canvas id="camera-fx-canvas" class="pointer-events-none absolute inset-0 w-full h-full z-10"></canvas>
+
+              <!-- Ghost Duet Split-Screen Guide Overlay (Left Half = Friend Photo) -->
+              <img id="duet-ghost-overlay" alt="Duet Guide" class="hidden pointer-events-none absolute inset-y-0 left-0 w-1/2 h-full object-cover opacity-85 border-r-2 border-dashed border-white/80 z-10" />
+              <button id="btn-clear-duet" class="hidden absolute bottom-3 right-3 z-20 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-display font-bold border border-white/30 cursor-pointer">Tắt Ghép đôi</button>
 
               <!-- Camera Fallback / Permission Prompt -->
               <div id="camera-fallback" class="hidden absolute inset-0 bg-gradient-to-br from-[#FFE5F1] to-[#E9DDFF] flex flex-col items-center justify-center p-6 text-center gap-3">
@@ -346,6 +385,11 @@
                 </div>
               </div>
 
+              <!-- Pose Guide Overlay (1->4 Cute Pose Prompts) -->
+              <div id="pose-guide-overlay" class="hidden pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 bg-black/55 backdrop-blur-md text-white px-4 py-1.5 rounded-full border border-white/30 text-xs sm:text-sm font-display font-bold whitespace-nowrap shadow-lg">
+                Tấm 1: Giơ chữ V cười tươi
+              </div>
+
               <!-- Countdown Overlay -->
               <div id="countdown-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-black/15 backdrop-blur-[1px] z-20">
                 <span id="countdown-text" class="countdown-number font-display font-bold text-8xl sm:text-9xl text-white">3</span>
@@ -364,8 +408,8 @@
                   </div>
                   <div class="flex items-center gap-1.5">
                     <i data-lucide="wand-2" class="w-3.5 h-3.5 text-pinkdeep"></i>
-                    <span>Trắng da <strong id="skin-whiten-val">25%</strong></span>
-                    <input id="skin-whiten-slider" type="range" min="0" max="100" value="25" class="w-20 sm:w-24 accent-[#FF5C98] cursor-pointer" />
+                    <span>Trắng da <strong id="skin-whiten-val">45%</strong></span>
+                    <input id="skin-whiten-slider" type="range" min="0" max="100" value="45" class="w-20 sm:w-24 accent-[#FF5C98] cursor-pointer" />
                   </div>
                   <div class="flex items-center gap-1.5">
                     <i data-lucide="sun" class="w-3.5 h-3.5 text-pinkdeep"></i>
@@ -375,6 +419,16 @@
                 </div>
               </div>
               <div id="booth-filter-list" class="flex gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
+
+              <!-- TikTok Live Camera Effects Bar -->
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                <span class="text-[11px] font-display font-bold uppercase tracking-wider text-ink/55 shrink-0 mr-1">Hiệu ứng cam:</span>
+                <button data-cam-fx="none" class="cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 border-ink bg-pinkpop text-white text-xs font-display font-bold cursor-pointer">Tắt</button>
+                <button data-cam-fx="sparkle" class="cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 border-ink/20 bg-white text-ink text-xs font-display font-bold cursor-pointer">Lấp lánh</button>
+                <button data-cam-fx="hearts" class="cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 border-ink/20 bg-white text-ink text-xs font-display font-bold cursor-pointer">Trái tim</button>
+                <button data-cam-fx="snow" class="cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 border-ink/20 bg-white text-ink text-xs font-display font-bold cursor-pointer">Tuyết rơi</button>
+                <button data-cam-fx="prism" class="cam-fx-btn shrink-0 px-3 py-1 rounded-full border-2 border-ink/20 bg-white text-ink text-xs font-display font-bold cursor-pointer">Ánh cầu vồng</button>
+              </div>
             </div>
 
             <!-- Main Capture Action Bar -->
@@ -500,11 +554,17 @@
 
           <!-- TAB 1: FRAMES -->
           <div id="tab-frames" class="studio-tab-panel space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div id="frame-library-title" class="text-xs font-display font-bold uppercase tracking-wider text-ink/60">Kho khung ảnh</div>
-              <button id="btn-quick-admin-add" class="text-xs font-display font-bold text-pinkdeep hover:underline flex items-center gap-1 cursor-pointer">
-                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Thêm khung Admin
-              </button>
+              <div class="flex items-center gap-2">
+                <button id="btn-lucky-random" class="px-3 py-1 rounded-full bg-butter border-2 border-ink shadow-[2px_2px_0_#2D1E3E] text-xs font-display font-bold hover:-translate-y-0.5 transition-transform cursor-pointer inline-flex items-center gap-1">
+                  <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                  <span>Phối ngẫu nhiên</span>
+                </button>
+                <button id="btn-quick-admin-add" class="text-xs font-display font-bold text-pinkdeep hover:underline flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Thêm khung Admin
+                </button>
+              </div>
             </div>
             <div id="frame-category-bar" class="flex flex-wrap gap-1.5"></div>
             <div id="frame-library-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[380px] overflow-y-auto pr-1"></div>
@@ -524,6 +584,17 @@
               <div id="frame-pattern-list" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
             </div>
 
+            <!-- Artistic Photo Slot Shape -->
+            <div class="space-y-2">
+              <label class="text-xs font-display font-bold uppercase tracking-wider text-ink/60">Hình dáng ô ảnh</label>
+              <div id="slot-shape-list" class="grid grid-cols-4 gap-2">
+                <button data-slot-shape="rounded" class="slot-shape-btn ring-selected py-2 px-2 rounded-xl border-2 text-xs font-display font-bold bg-pinkpop/10 cursor-pointer">Bo nhẹ</button>
+                <button data-slot-shape="arch" class="slot-shape-btn py-2 px-2 rounded-xl border-2 border-ink/15 text-xs font-display font-bold bg-white cursor-pointer">Vòm Hàn</button>
+                <button data-slot-shape="circle" class="slot-shape-btn py-2 px-2 rounded-xl border-2 border-ink/15 text-xs font-display font-bold bg-white cursor-pointer">Tròn</button>
+                <button data-slot-shape="square" class="slot-shape-btn py-2 px-2 rounded-xl border-2 border-ink/15 text-xs font-display font-bold bg-white cursor-pointer">Vuông</button>
+              </div>
+            </div>
+
             <!-- Signature & Date -->
             <div class="grid sm:grid-cols-2 gap-3">
               <div class="space-y-1.5">
@@ -537,6 +608,27 @@
                   <span class="text-sm font-medium">Tự động in ngày chụp</span>
                 </label>
               </div>
+            </div>
+
+            <!-- Handwritten Signature Pad -->
+            <div class="space-y-1.5 bg-white/80 p-3 rounded-2xl border border-ink/15">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-display font-bold uppercase tracking-wider text-ink/65 flex items-center gap-1.5">
+                  <i data-lucide="pen-line" class="w-3.5 h-3.5 text-pinkdeep"></i>
+                  <span>Ký tên tay thật lên chân khung</span>
+                </label>
+                <button id="btn-clear-sig-pad" class="text-[11px] font-bold text-pinkdeep hover:underline cursor-pointer">Xóa chữ ký tay</button>
+              </div>
+              <canvas id="signature-pad-canvas" width="480" height="110" class="w-full h-[76px] rounded-xl bg-white border-2 border-dashed border-ink/20 cursor-crosshair touch-none"></canvas>
+            </div>
+
+            <!-- Secret QR Message -->
+            <div class="space-y-1.5 bg-pinkpop/10 p-3 rounded-2xl border border-pinkpop/30">
+              <label class="text-xs font-display font-bold uppercase tracking-wider text-pinkdeep flex items-center gap-1.5">
+                <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                <span>Lời nhắn bí mật (Tự in Mã QR lên ảnh)</span>
+              </label>
+              <input id="input-secret-msg" type="text" maxlength="120" placeholder="VD: Chúc cậu sinh nhật vui vẻ nha (quét QR trên ảnh sẽ hiện lời chúc)" class="w-full px-3.5 py-2 rounded-xl bg-white border-2 border-ink/15 focus:border-pinkdeep outline-none text-sm font-medium" />
             </div>
           </div>
 
@@ -563,7 +655,7 @@
                 </label>
                 <label class="inline-flex items-center gap-1.5 text-xs font-display font-bold text-ink/80 bg-white px-2.5 py-1.5 rounded-full border border-ink/20 cursor-pointer">
                   <input id="checkbox-sticker-removebg" type="checkbox" checked class="w-3.5 h-3.5 accent-[#FF5C98]" />
-                  <span>✂️ Tự động xóa phông</span>
+                  <span>Tự động xóa phông</span>
                 </label>
               </div>
               <button id="btn-clear-stickers" class="text-xs font-semibold text-pinkdeep hover:underline cursor-pointer">Xóa sticker trên ảnh</button>
@@ -584,10 +676,10 @@
 
             <!-- Brush Styles -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button data-brush="neon" class="doodle-brush-btn ring-selected px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">⚡ Neon phát sáng</button>
-              <button data-brush="rainbow" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">🌈 Cầu vồng</button>
-              <button data-brush="glitter" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">✨ Kim tuyến</button>
-              <button data-brush="pastel" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">🖍️ Bút Pastel</button>
+              <button data-brush="neon" class="doodle-brush-btn ring-selected px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">Neon phát sáng</button>
+              <button data-brush="rainbow" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">Cầu vồng</button>
+              <button data-brush="glitter" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">Kim tuyến</button>
+              <button data-brush="pastel" class="doodle-brush-btn px-3 py-2 rounded-xl bg-white border-2 border-ink/20 font-display font-bold text-xs cursor-pointer">Bút Pastel</button>
             </div>
 
             <!-- Colors & Size -->
@@ -637,9 +729,12 @@
         <div class="h-5 bg-ink rounded-full border-2 border-white/40 shadow-inner relative z-20 flex items-center justify-center">
           <div class="w-3/4 h-1.5 bg-black/80 rounded-full"></div>
         </div>
-        <!-- Clipping Mask for Slide-Out -->
-        <div class="overflow-hidden pt-1 pb-4 -mt-2 px-3">
-          <img id="printed-image-preview" alt="Printed Photobooth Strip" class="mx-auto max-h-[52vh] w-auto rounded-lg shadow-[0_12px_28px_rgba(45,30,62,0.28)] border border-ink/15" />
+        <!-- Clipping Mask for Slide-Out + 3D Holographic Photocard Tilt -->
+        <div class="overflow-hidden pt-1 pb-4 -mt-2 px-3" style="perspective: 900px;">
+          <div id="holo-card-3d" class="relative inline-block rounded-lg transition-transform duration-150 ease-out will-change-transform cursor-grab">
+            <img id="printed-image-preview" alt="Printed Photobooth Strip" class="mx-auto max-h-[52vh] w-auto rounded-lg shadow-[0_14px_32px_rgba(45,30,62,0.3)] border border-ink/15 block" />
+            <div id="holo-glare" class="pointer-events-none absolute inset-0 rounded-lg opacity-0 transition-opacity duration-200" style="mix-blend-mode: overlay;"></div>
+          </div>
         </div>
       </div>
 
@@ -651,6 +746,10 @@
         <button id="btn-download-story" class="btn-candy btn-butter px-4 py-3 text-sm">
           <i data-lucide="smartphone" class="w-4 h-4"></i>
           <span>Tải Story 9:16</span>
+        </button>
+        <button id="btn-share-photo" class="btn-candy btn-sky px-4 py-3 text-sm">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span>Chia sẻ</span>
         </button>
         <button id="btn-download-video" class="btn-candy btn-lavender px-4 py-3 text-sm">
           <i data-lucide="film" class="w-4 h-4"></i>
@@ -789,7 +888,35 @@
     </div>
   </div>
 
+  <!-- My Memories Gallery Modal -->
+  <div id="gallery-modal" class="hidden fixed inset-0 z-[125] bg-ink/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-card rounded-3xl max-w-3xl w-full p-5 sm:p-6 relative max-h-[88dvh] flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="y2k-badge mb-1">ALBUM KỶ NIỆM</div>
+          <h3 class="font-display font-bold text-xl">Ảnh đã chụp trên thiết bị này</h3>
+        </div>
+        <button id="btn-close-gallery" class="w-9 h-9 rounded-full bg-white border-2 border-ink flex items-center justify-center hover:bg-pinkpop/20 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Secret QR Message Reveal Modal -->
+  <div id="secret-msg-modal" class="hidden fixed inset-0 z-[130] bg-ink/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl max-w-md w-full p-6 text-center space-y-4 relative">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-pinkpop/20 border-2 border-ink flex items-center justify-center text-pinkdeep">
+        <i data-lucide="mail" class="w-7 h-7"></i>
+      </div>
+      <div class="y2k-badge">LỜI NHẮN BÍ MẬT TỪ TẤN PHOTOBOOTH</div>
+      <p id="secret-msg-content" class="font-display font-bold text-xl text-ink leading-relaxed bg-white/80 p-4 rounded-2xl border-2 border-pinkpop/40"></p>
+      <button id="btn-close-secret-msg" class="btn-candy btn-pink px-6 py-2.5 text-sm">Đóng & Chụp Ảnh Ngay</button>
+    </div>
+  </div>
+
   <!-- Modular App Scripts -->
-  <script type="module" src="./js/app.js?v=117"></script>
+  <script type="module" src="./js/app.js?v=122"></script>
 </body>
 </html>
