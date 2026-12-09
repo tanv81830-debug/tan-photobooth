@@ -320,12 +320,12 @@
                   <span class="hidden sm:inline">Mờ nền</span>
                 </button>
 
-                <!-- Ghost Duet Mode (Remote Split-Frame Couple/Bestie Photo) -->
-                <label id="btn-duet-label" title="Chụp ghép đôi từ xa" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                <!-- Ghost Duet Mode (Remote Split-Frame Couple/Bestie/Idol Photo) -->
+                <button id="btn-duet-label" title="Chụp ghép đôi cùng Idol / Bạn thân" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
                   <i data-lucide="users" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
                   <span id="duet-btn-text" class="hidden sm:inline">Ghép đôi</span>
-                  <input id="input-duet-photo" type="file" accept="image/*" class="hidden" />
-                </label>
+                </button>
+                <input id="input-duet-photo" type="file" accept="image/*" class="hidden" />
 
                 <!-- Virtual Ring-Light Toggle -->
                 <button id="btn-ring-light" title="Đèn Ring-Light ảo" class="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
@@ -929,6 +929,39 @@
     </div>
   </div>
 
+  <!-- Idol & Bestie Duet Picker Modal -->
+  <div id="duet-modal" class="hidden fixed inset-0 z-[126] bg-ink/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-card rounded-3xl max-w-xl w-full p-5 sm:p-6 relative max-h-[88dvh] flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="y2k-badge mb-1">GHÉP ĐÔI CÙNG IDOL & BẠN THÂN</div>
+          <h3 class="font-display font-bold text-xl">Chọn Idol VN / Hàn Quốc hoặc tải ảnh lên</h3>
+        </div>
+        <button id="btn-close-duet-modal" class="w-9 h-9 rounded-full bg-white border-2 border-ink flex items-center justify-center hover:bg-pinkpop/20 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-duet-pick-file" class="btn-candy btn-pink flex-1 py-2.5 text-sm">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>Tải ảnh Idol / Bạn thân từ máy</span>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto pr-1 space-y-4">
+        <div class="space-y-2">
+          <div class="text-xs font-display font-bold uppercase tracking-wider text-ink/60">Idol Việt Nam (bấm để tìm ảnh chuẩn ghép đôi & gắn tên)</div>
+          <div id="idol-vn-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="space-y-2">
+          <div class="text-xs font-display font-bold uppercase tracking-wider text-ink/60">Idol Hàn Quốc / K-Pop & Esports</div>
+          <div id="idol-kr-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- My Memories Gallery Modal -->
   <div id="gallery-modal" class="hidden fixed inset-0 z-[125] bg-ink/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
     <div class="glass-card rounded-3xl max-w-3xl w-full p-5 sm:p-6 relative max-h-[88dvh] flex flex-col gap-4">
@@ -958,6 +991,6 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script type="module" src="./js/app.js?v=126"></script>
+  <script type="module" src="./js/app.js?v=127"></script>
 </body>
 </html>
