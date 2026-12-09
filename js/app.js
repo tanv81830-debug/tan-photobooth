@@ -14,9 +14,12 @@ const state = {
   timerSec: 3,
   targetShots: 4,
   mirror: true,
+  facingMode: 'user', // 'user' (front) | 'environment' (rear)
   filterId: 'photoism-orig',
   filterIntensity: 100,
   brightness: 103,
+  skinSmooth: 35,
+  skinWhiten: 25,
   isShooting: false,
   stream: null,
 
@@ -143,25 +146,69 @@ function setView(viewName) {
 }
 
 // ==================== CAMERA BOOTH ====================
-async function startCamera() {
-  if (state.stream) return;
+async function startCamera(forceRestart = false) {
+  if (state.stream && !forceRestart) return;
+  if (forceRestart) stopCamera();
+
   const video = $('#camera-video');
   const fallback = $('#camera-fallback');
+  const errEl = $('#camera-error-msg');
 
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
-      audio: false,
-    });
-    state.stream = stream;
-    video.srcObject = stream;
-    fallback.classList.add('hidden');
-    applyCameraFilter();
-  } catch (err) {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     fallback.classList.remove('hidden');
-    $('#camera-error-msg').textContent =
-      'Không tìm thấy Camera hoặc chưa được cấp quyền. Bạn vẫn có thể tải ảnh từ máy lên để ghép khung cực xinh!';
+    if (errEl) {
+      errEl.textContent = 'Trình duyệt yêu cầu kết nối HTTPS để mở Camera trên điện thoại. Hãy mở link https://tan-photobooth.onrender.com hoặc tải ảnh từ máy lên!';
+    }
+    return;
   }
+
+  // 3-tier flexible getUserMedia fallback to prevent OverconstrainedError on iOS/Android
+  const attempts = [
+    { video: { facingMode: { ideal: state.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false },
+    { video: { facingMode: state.facingMode }, audio: false },
+    { video: true, audio: false },
+  ];
+
+  let stream = null;
+  let lastErr = null;
+  for (const constraints of attempts) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'NotFoundError') {
+        break;
+      }
+    }
+  }
+
+  if (!stream) {
+    fallback.classList.remove('hidden');
+    if (errEl) {
+      if (lastErr?.name === 'NotAllowedError' || lastErr?.name === 'PermissionDeniedError') {
+        errEl.textContent = 'Bạn đã chặn quyền Camera. Hãy vào Cài đặt trình duyệt (biểu tượng ổ khóa trên thanh địa chỉ) → Cho phép Camera rồi bấm Thử mở lại!';
+      } else if (lastErr?.name === 'NotFoundError' || lastErr?.name === 'DevicesNotFoundError') {
+        errEl.textContent = 'Không tìm thấy Camera trên thiết bị này. Bạn vẫn có thể tải ảnh từ thư viện máy lên để ghép khung cực xinh!';
+      } else {
+        errEl.textContent = 'Không thể khởi động Camera (có thể đang được ứng dụng khác sử dụng). Hãy đóng app khác và bấm Thử mở lại, hoặc tải ảnh từ máy!';
+      }
+    }
+    return;
+  }
+
+  state.stream = stream;
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.muted = true;
+  video.srcObject = stream;
+  try {
+    await video.play();
+  } catch {
+    // Ignore autoplay interruption if user switched tabs quickly
+  }
+  fallback.classList.add('hidden');
+  applyCameraFilter();
 }
 
 function stopCamera() {
@@ -170,12 +217,23 @@ function stopCamera() {
     state.stream.getTracks().forEach((t) => t.stop());
     state.stream = null;
   }
+  const video = $('#camera-video');
+  if (video) video.srcObject = null;
 }
 
 function getCurrentFilterCss() {
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
-  const b = (state.brightness / 100).toFixed(2);
-  return f.css === 'none' ? `brightness(${b})` : `${f.css} brightness(${b})`;
+  const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
+  const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
+  const b = ((state.brightness / 100) + smooth * 0.05 + whiten * 0.16).toFixed(2);
+  const parts = [];
+  if (smooth > 0) parts.push(`blur(${(smooth * 0.85).toFixed(2)}px)`);
+  if (smooth > 0 || whiten > 0) {
+    parts.push(`contrast(${(1 - smooth * 0.05 - whiten * 0.06).toFixed(2)})`);
+    parts.push(`saturate(${(1 + smooth * 0.06 - whiten * 0.08).toFixed(2)})`);
+  }
+  const beautyCss = parts.length ? ` ${parts.join(' ')}` : '';
+  return f.css === 'none' ? `brightness(${b})${beautyCss}` : `${f.css} brightness(${b})${beautyCss}`;
 }
 
 function applyCameraFilter() {
@@ -190,18 +248,50 @@ function applyCameraFilter() {
 
 function captureFrameFromVideo(lowRes = false) {
   const video = $('#camera-video');
-  if (!video.videoWidth) return null;
+  if (!video.videoWidth || !video.videoHeight) return null;
+
+  // Center-crop to clean 4:3 aspect ratio so portrait mobile cameras never distort
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const targetRatio = 4 / 3;
+  const videoRatio = vw / vh;
+  let sx = 0, sy = 0, sw = vw, sh = vh;
+  if (videoRatio > targetRatio) {
+    sw = Math.round(vh * targetRatio);
+    sx = Math.round((vw - sw) / 2);
+  } else {
+    sh = Math.round(vw / targetRatio);
+    sy = Math.round((vh - sh) / 2);
+  }
 
   const c = document.createElement('canvas');
-  c.width = lowRes ? 480 : video.videoWidth;
-  c.height = lowRes ? Math.round((video.videoHeight / video.videoWidth) * 480) : video.videoHeight;
+  c.width = lowRes ? 480 : Math.min(1280, sw);
+  c.height = Math.round(c.width / targetRatio);
   const ctx = c.getContext('2d');
 
   if (state.mirror) {
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(video, 0, 0, c.width, c.height);
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+
+  // Beauty Skin Smoothing & Whitening Pass
+  const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
+  const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
+  if (smooth > 0) {
+    ctx.save();
+    ctx.filter = `blur(${(smooth * (lowRes ? 2.5 : 5.5)).toFixed(1)}px) brightness(${(1 + smooth * 0.08).toFixed(2)}) saturate(${(1 + smooth * 0.08).toFixed(2)})`;
+    ctx.globalAlpha = smooth * 0.42;
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    ctx.restore();
+  }
+  if (whiten > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = `rgba(255, 248, 252, ${(whiten * 0.24).toFixed(3)})`;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.restore();
+  }
   return c.toDataURL('image/jpeg', lowRes ? 0.72 : 0.92);
 }
 
@@ -886,8 +976,39 @@ function bindEvents() {
     applyCameraFilter();
   });
 
+  $('#btn-switch-camera')?.addEventListener('click', async () => {
+    state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+    state.mirror = state.facingMode === 'user';
+    sound.playPop();
+    await startCamera(true);
+    showToast(state.facingMode === 'user' ? 'Đã chuyển sang Camera trước' : 'Đã chuyển sang Camera sau', 'info');
+  });
+
+  // Mobile Tab Lifecycle: stop camera when hidden, resume when visible on booth
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (state.stream) stopCamera();
+    } else if (state.view === 'booth') {
+      startCamera(true);
+    }
+  });
+
   $('#brightness-slider').addEventListener('input', (e) => {
     state.brightness = Number(e.target.value);
+    applyCameraFilter();
+  });
+
+  $('#skin-smooth-slider')?.addEventListener('input', (e) => {
+    state.skinSmooth = Number(e.target.value) || 0;
+    const valEl = $('#skin-smooth-val');
+    if (valEl) valEl.textContent = `${state.skinSmooth}%`;
+    applyCameraFilter();
+  });
+
+  $('#skin-whiten-slider')?.addEventListener('input', (e) => {
+    state.skinWhiten = Number(e.target.value) || 0;
+    const valEl = $('#skin-whiten-val');
+    if (valEl) valEl.textContent = `${state.skinWhiten}%`;
     applyCameraFilter();
   });
 
