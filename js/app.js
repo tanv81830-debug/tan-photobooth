@@ -209,11 +209,18 @@ async function startCamera(forceRestart = false) {
   }
 
   state.stream = stream;
-  video.setAttribute('playsinline', '');
-  video.setAttribute('webkit-playsinline', '');
+  video.playsInline = true;
+  video.setAttribute('playsinline', 'true');
+  video.setAttribute('webkit-playsinline', 'true');
   video.muted = true;
+  video.autoplay = true;
   video.srcObject = stream;
   try {
+    await new Promise((resolve) => {
+      if (video.readyState >= 1) return resolve();
+      video.onloadedmetadata = () => resolve();
+      setTimeout(resolve, 1200);
+    });
     await video.play();
   } catch {
     // Ignore autoplay interruption if user switched tabs quickly
@@ -232,23 +239,23 @@ function stopCamera() {
   if (video) video.srcObject = null;
 }
 
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 function getCurrentFilterCss() {
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
   let presetCss = '';
   if (state.beautyPreset === 'iphone') {
-    // iPhone recipe: Exposure +10, Brilliance +15, Contrast -15, Brightness +10, Sharpness -15
     presetCss = ' brightness(1.10) contrast(0.86) saturate(1.04)';
   } else if (state.beautyPreset === 'lightroom') {
-    // Lightroom natural recipe: Exposure +0.20, Contrast -10, Texture -20, Clarity -12
     presetCss = ' brightness(1.07) contrast(0.91) saturate(1.02)';
   } else {
-    // Xingtu / Hypic portrait recipe: Smooth + Rosy White Skin Tone
     presetCss = ' brightness(1.08) contrast(0.94) saturate(1.08)';
   }
   const b = ((state.brightness / 100) + smooth * 0.05 + whiten * 0.14).toFixed(2);
-  const blurPart = smooth > 0 ? ` blur(${(smooth * 1.05).toFixed(2)}px)` : '';
+  // IMPORTANT: Never apply CSS blur() directly on <video> on iOS Safari (causes black screen / freeze!)
+  const blurPart = (!IS_IOS && smooth > 0) ? ` blur(${(smooth * 1.05).toFixed(2)}px)` : '';
   return f.css === 'none' ? `brightness(${b})${presetCss}${blurPart}` : `${f.css} brightness(${b})${presetCss}${blurPart}`;
 }
 
@@ -291,50 +298,63 @@ function captureFrameFromVideo(lowRes = false) {
   }
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
 
-  // TikTok / iPhone Beauty: Skin-Tone Masked Surface Blur (erases acne/pores while keeping eyes & hair sharp!)
+  // TikTok / iPhone Beauty: Skin-Tone Masked Surface Blur (iOS Safari safe!)
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
   if (smooth > 0) {
-    const blurCanvas = document.createElement('canvas');
-    blurCanvas.width = c.width;
-    blurCanvas.height = c.height;
-    const bctx = blurCanvas.getContext('2d');
-    if (state.mirror) {
-      bctx.translate(c.width, 0);
-      bctx.scale(-1, 1);
-    }
-    // Strong surface blur radius to completely melt away acne, spots, and pores
-    const radius = lowRes ? (3 + smooth * 4) : (6 + smooth * 10);
-    bctx.filter = `blur(${radius.toFixed(1)}px) brightness(${(1 + smooth * 0.07).toFixed(2)}) saturate(${(1 + smooth * 0.05).toFixed(2)})`;
-    bctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
-
-    // Pixel-level YCbCr Skin Masking: blend up to 92% smooth on skin, 0% on eyes/hair/background
-    const origData = ctx.getImageData(0, 0, c.width, c.height);
-    const blurData = bctx.getImageData(0, 0, c.width, c.height);
-    const od = origData.data;
-    const bd = blurData.data;
-    const maxBlend = smooth * 0.92;
-    const whitenBoost = whiten * 22;
-
-    for (let i = 0; i < od.length; i += 4) {
-      const r = od[i], g = od[i + 1], b = od[i + 2];
-      // YCbCr skin-tone detection (protects dark pupils, eyebrows, hair & non-skin background)
-      const y = 0.299 * r + 0.587 * g + 0.114 * b;
-      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-
-      if (y > 55 && cb >= 75 && cb <= 132 && cr >= 130 && cr <= 182) {
-        // Soft edge weight so skin transitions smoothly into hair/jawline
-        const diff = Math.abs(r - bd[i]) + Math.abs(g - bd[i + 1]) + Math.abs(b - bd[i + 2]);
-        // Only preserve extreme high-contrast edges (like eyelashes/nostrils), smooth everything else
-        const edgeProtect = diff > 95 ? 0.35 : 1.0;
-        const alpha = maxBlend * edgeProtect;
-        od[i] = Math.min(255, od[i] * (1 - alpha) + bd[i] * alpha + whitenBoost);
-        od[i + 1] = Math.min(255, od[i + 1] * (1 - alpha) + bd[i + 1] * alpha + whitenBoost * 0.94);
-        od[i + 2] = Math.min(255, od[i + 2] * (1 - alpha) + bd[i + 2] * alpha + whitenBoost * 0.98);
+    try {
+      const blurCanvas = document.createElement('canvas');
+      blurCanvas.width = c.width;
+      blurCanvas.height = c.height;
+      const bctx = blurCanvas.getContext('2d');
+      if (state.mirror) {
+        bctx.translate(c.width, 0);
+        bctx.scale(-1, 1);
       }
+      const radius = lowRes ? (3 + smooth * 4) : (6 + smooth * 10);
+      if (typeof bctx.filter === 'string' && !IS_IOS) {
+        bctx.filter = `blur(${radius.toFixed(1)}px) brightness(${(1 + smooth * 0.07).toFixed(2)}) saturate(${(1 + smooth * 0.05).toFixed(2)})`;
+        bctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      } else {
+        // iOS Safari fallback: fast downscale-upscale soft-focus blur (100% supported on every iPhone!)
+        const small = document.createElement('canvas');
+        const factor = lowRes ? 0.18 : 0.12;
+        small.width = Math.max(24, Math.round(c.width * factor));
+        small.height = Math.max(18, Math.round(c.height * factor));
+        const sctx = small.getContext('2d');
+        if (state.mirror) { sctx.translate(small.width, 0); sctx.scale(-1, 1); }
+        sctx.drawImage(video, sx, sy, sw, sh, 0, 0, small.width, small.height);
+        bctx.setTransform(1, 0, 0, 1, 0, 0);
+        bctx.imageSmoothingEnabled = true;
+        bctx.drawImage(small, 0, 0, c.width, c.height);
+      }
+
+      const origData = ctx.getImageData(0, 0, c.width, c.height);
+      const blurData = bctx.getImageData(0, 0, c.width, c.height);
+      const od = origData.data;
+      const bd = blurData.data;
+      const maxBlend = smooth * 0.90;
+      const whitenBoost = whiten * 22;
+
+      for (let i = 0; i < od.length; i += 4) {
+        const r = od[i], g = od[i + 1], b = od[i + 2];
+        const y = 0.299 * r + 0.587 * g + 0.114 * b;
+        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+
+        if (y > 55 && cb >= 75 && cb <= 132 && cr >= 130 && cr <= 182) {
+          const diff = Math.abs(r - bd[i]) + Math.abs(g - bd[i + 1]) + Math.abs(b - bd[i + 2]);
+          const edgeProtect = diff > 95 ? 0.35 : 1.0;
+          const alpha = maxBlend * edgeProtect;
+          od[i] = Math.min(255, od[i] * (1 - alpha) + bd[i] * alpha + whitenBoost);
+          od[i + 1] = Math.min(255, od[i + 1] * (1 - alpha) + bd[i + 1] * alpha + whitenBoost * 0.94);
+          od[i + 2] = Math.min(255, od[i + 2] * (1 - alpha) + bd[i + 2] * alpha + whitenBoost * 0.98);
+        }
+      }
+      ctx.putImageData(origData, 0, 0);
+    } catch {
+      // Safe fallback if canvas readback fails on restricted iOS context
     }
-    ctx.putImageData(origData, 0, 0);
   }
   if (whiten > 0) {
     ctx.save();
