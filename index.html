@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Tấn Photobooth — Chụp ảnh lấy liền trực tuyến</title>
 
   <!-- Google Fonts: Fredoka (Kawaii Display), Plus Jakarta Sans (Clean UI), Caveat (Handwritten Signature) -->
@@ -34,7 +34,50 @@
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <link rel="stylesheet" href="./styles.css?v=113" />
+  <link rel="stylesheet" href="./styles.css?v=117" />
+  <style>
+    /* Mobile-First Viewport, Safe Area & Touch Optimizations */
+    html, body {
+      overflow-x: hidden;
+      min-height: 100dvh;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    #sticker-layer,
+    .sticker-item {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    @media (max-width: 639px) {
+      .mobile-touch-target {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      #toast-container {
+        bottom: calc(1rem + env(safe-area-inset-bottom));
+        left: 0.75rem;
+        right: 0.75rem;
+        align-items: center;
+      }
+      #yt-music-panel {
+        bottom: calc(0.75rem + env(safe-area-inset-bottom));
+      }
+    }
+  </style>
 </head>
 <body class="bg-kawaii-mesh bg-y2k-grid text-ink selection:bg-pinkpop/30">
 
@@ -77,14 +120,14 @@
 
       <!-- Right Actions -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button id="btn-toggle-music" title="Nhạc nền" class="btn-candy btn-lavender w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+        <button id="btn-toggle-music" title="Nhạc nền" class="btn-candy btn-lavender w-11 h-11 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="music" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Nhạc nền</span>
         </button>
-        <button id="btn-toggle-sound" title="Bật/Tắt âm thanh" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white border-2 border-ink shadow-[2px_2px_0_#2D1E3E] flex items-center justify-center hover:-translate-y-0.5 transition-transform cursor-pointer">
+        <button id="btn-toggle-sound" title="Bật/Tắt âm thanh" class="w-11 h-11 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white border-2 border-ink shadow-[2px_2px_0_#2D1E3E] flex items-center justify-center hover:-translate-y-0.5 transition-transform cursor-pointer">
           <i data-lucide="volume-2" class="w-4 h-4 text-ink"></i>
         </button>
-        <button id="btn-open-admin" title="Quản trị khung" class="btn-candy btn-white w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+        <button id="btn-open-admin" title="Quản trị khung" class="btn-candy btn-white w-11 h-11 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="shield" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Quản trị</span>
         </button>
@@ -93,10 +136,10 @@
 
     <!-- Symmetrical 4-Step Mobile Bar -->
     <nav class="md:hidden mt-2 max-w-md mx-auto grid grid-cols-4 gap-1 bg-white/85 backdrop-blur-md p-1 rounded-full border border-ink/15 shadow-sm">
-      <button data-nav="home" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">1. Bố cục</button>
-      <button data-nav="booth" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">2. Chụp</button>
-      <button data-nav="select" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">3. Chọn</button>
-      <button data-nav="studio" class="step-pill py-1.5 rounded-full text-[11px] font-display font-semibold text-center">4. Khung</button>
+      <button data-nav="home" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">1. Bố cục</button>
+      <button data-nav="booth" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">2. Chụp</button>
+      <button data-nav="select" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">3. Chọn</button>
+      <button data-nav="studio" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">4. Khung</button>
     </nav>
   </header>
 
@@ -258,17 +301,23 @@
                   <button data-shots="8" class="shots-btn px-2.5 py-1 rounded-full text-ink/70 cursor-pointer">8 tấm</button>
                 </div>
 
+                <!-- Switch Front/Rear Camera (Mobile & Multi-cam) -->
+                <button id="btn-switch-camera" title="Đổi camera trước/sau" class="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="switch-camera" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                  <span class="hidden sm:inline">Đổi cam</span>
+                </button>
+
                 <!-- Mirror Toggle -->
-                <button id="btn-mirror" title="Lật gương" class="px-3 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
-                  <i data-lucide="flip-horizontal-2" class="w-3.5 h-3.5"></i>
+                <button id="btn-mirror" title="Lật gương" class="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-full bg-white border-2 border-ink text-xs font-display font-semibold flex items-center gap-1 hover:bg-pinkpop/15 cursor-pointer">
+                  <i data-lucide="flip-horizontal-2" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
                   <span class="hidden sm:inline">Gương</span>
                 </button>
               </div>
             </div>
 
             <!-- Live Video Frame -->
-            <div class="relative aspect-[4/3] max-h-[54vh] mx-auto w-full rounded-2xl overflow-hidden bg-ink border-[3px] border-ink shadow-inner">
-              <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1] transition-[filter] duration-200"></video>
+            <div class="relative aspect-[4/3] max-h-[40dvh] sm:max-h-[54vh] mx-auto w-full rounded-2xl overflow-hidden bg-ink border-[3px] border-ink shadow-inner">
+              <video id="camera-video" autoplay playsinline webkit-playsinline muted class="w-full h-full object-cover scale-x-[-1] transition-[filter] duration-200"></video>
 
               <!-- Camera Fallback / Permission Prompt -->
               <div id="camera-fallback" class="hidden absolute inset-0 bg-gradient-to-br from-[#FFE5F1] to-[#E9DDFF] flex flex-col items-center justify-center p-6 text-center gap-3">
@@ -314,13 +363,18 @@
                     <input id="skin-smooth-slider" type="range" min="0" max="100" value="35" class="w-20 sm:w-24 accent-[#FF5C98] cursor-pointer" />
                   </div>
                   <div class="flex items-center gap-1.5">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5 text-pinkdeep"></i>
+                    <span>Trắng da <strong id="skin-whiten-val">25%</strong></span>
+                    <input id="skin-whiten-slider" type="range" min="0" max="100" value="25" class="w-20 sm:w-24 accent-[#FF5C98] cursor-pointer" />
+                  </div>
+                  <div class="flex items-center gap-1.5">
                     <i data-lucide="sun" class="w-3.5 h-3.5 text-pinkdeep"></i>
                     <span>Độ sáng</span>
                     <input id="brightness-slider" type="range" min="85" max="135" value="103" class="w-20 sm:w-24 accent-[#FF5C98] cursor-pointer" />
                   </div>
                 </div>
               </div>
-              <div id="booth-filter-list" class="flex gap-2 overflow-x-auto pb-1"></div>
+              <div id="booth-filter-list" class="flex gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
             </div>
 
             <!-- Main Capture Action Bar -->
@@ -406,7 +460,7 @@
 
             <!-- Interactive Stage Wrapper -->
             <div id="studio-stage" class="relative inline-block rounded-xl overflow-hidden shadow-[0_14px_34px_rgba(45,30,62,0.18)] border-2 border-ink/15 select-none">
-              <canvas id="studio-canvas" class="block max-h-[46vh] sm:max-h-[66vh] w-auto h-auto"></canvas>
+              <canvas id="studio-canvas" class="block max-h-[38dvh] sm:max-h-[66vh] w-auto h-auto"></canvas>
               <!-- Draggable Sticker Overlay Layer -->
               <div id="sticker-layer" class="absolute inset-0 overflow-hidden z-10"></div>
               <!-- Purikura Doodle Drawing Layer -->
@@ -736,6 +790,6 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script type="module" src="./js/app.js?v=115"></script>
+  <script type="module" src="./js/app.js?v=117"></script>
 </body>
 </html>
