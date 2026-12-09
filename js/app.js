@@ -235,11 +235,11 @@ function getCurrentFilterCss() {
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
-  const b = ((state.brightness / 100) + smooth * 0.05 + whiten * 0.16).toFixed(2);
+  const b = ((state.brightness / 100) + smooth * 0.07 + whiten * 0.18).toFixed(2);
   const parts = [];
-  if (smooth > 0) parts.push(`blur(${(smooth * 0.85).toFixed(2)}px)`);
+  if (smooth > 0) parts.push(`blur(${(smooth * 1.15).toFixed(2)}px)`);
   if (smooth > 0 || whiten > 0) {
-    parts.push(`contrast(${(1 - smooth * 0.05 - whiten * 0.06).toFixed(2)})`);
+    parts.push(`contrast(${(1 - smooth * 0.08 - whiten * 0.06).toFixed(2)})`);
     parts.push(`saturate(${(1 + smooth * 0.06 - whiten * 0.08).toFixed(2)})`);
   }
   const beautyCss = parts.length ? ` ${parts.join(' ')}` : '';
@@ -285,20 +285,56 @@ function captureFrameFromVideo(lowRes = false) {
   }
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
 
-  // Beauty Skin Smoothing & Whitening Pass
+  // TikTok / iPhone Beauty: Skin-Tone Masked Surface Blur (erases acne/pores while keeping eyes & hair sharp!)
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
   if (smooth > 0) {
-    ctx.save();
-    ctx.filter = `blur(${(smooth * (lowRes ? 2.5 : 5.5)).toFixed(1)}px) brightness(${(1 + smooth * 0.08).toFixed(2)}) saturate(${(1 + smooth * 0.08).toFixed(2)})`;
-    ctx.globalAlpha = smooth * 0.42;
-    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    ctx.restore();
+    const blurCanvas = document.createElement('canvas');
+    blurCanvas.width = c.width;
+    blurCanvas.height = c.height;
+    const bctx = blurCanvas.getContext('2d');
+    if (state.mirror) {
+      bctx.translate(c.width, 0);
+      bctx.scale(-1, 1);
+    }
+    // Strong surface blur radius to completely melt away acne, spots, and pores
+    const radius = lowRes ? (3 + smooth * 4) : (6 + smooth * 10);
+    bctx.filter = `blur(${radius.toFixed(1)}px) brightness(${(1 + smooth * 0.07).toFixed(2)}) saturate(${(1 + smooth * 0.05).toFixed(2)})`;
+    bctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+
+    // Pixel-level YCbCr Skin Masking: blend up to 92% smooth on skin, 0% on eyes/hair/background
+    const origData = ctx.getImageData(0, 0, c.width, c.height);
+    const blurData = bctx.getImageData(0, 0, c.width, c.height);
+    const od = origData.data;
+    const bd = blurData.data;
+    const maxBlend = smooth * 0.92;
+    const whitenBoost = whiten * 22;
+
+    for (let i = 0; i < od.length; i += 4) {
+      const r = od[i], g = od[i + 1], b = od[i + 2];
+      // YCbCr skin-tone detection (protects dark pupils, eyebrows, hair & non-skin background)
+      const y = 0.299 * r + 0.587 * g + 0.114 * b;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+
+      if (y > 55 && cb >= 75 && cb <= 132 && cr >= 130 && cr <= 182) {
+        // Soft edge weight so skin transitions smoothly into hair/jawline
+        const diff = Math.abs(r - bd[i]) + Math.abs(g - bd[i + 1]) + Math.abs(b - bd[i + 2]);
+        // Only preserve extreme high-contrast edges (like eyelashes/nostrils), smooth everything else
+        const edgeProtect = diff > 95 ? 0.35 : 1.0;
+        const alpha = maxBlend * edgeProtect;
+        od[i] = Math.min(255, od[i] * (1 - alpha) + bd[i] * alpha + whitenBoost);
+        od[i + 1] = Math.min(255, od[i + 1] * (1 - alpha) + bd[i + 1] * alpha + whitenBoost * 0.94);
+        od[i + 2] = Math.min(255, od[i + 2] * (1 - alpha) + bd[i + 2] * alpha + whitenBoost * 0.98);
+      }
+    }
+    ctx.putImageData(origData, 0, 0);
   }
   if (whiten > 0) {
     ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = `rgba(255, 245, 250, ${(whiten * 0.30).toFixed(3)})`;
+    ctx.fillStyle = `rgba(255, 245, 250, ${(whiten * 0.22).toFixed(3)})`;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.restore();
   }
