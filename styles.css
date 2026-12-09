@@ -269,6 +269,7 @@ body {
 @media (max-width: 640px) {
   .glass-card {
     border-radius: 1.35rem;
+    max-width: 100%;
   }
   .btn-candy {
     box-shadow: 0 3px 0 var(--ink);

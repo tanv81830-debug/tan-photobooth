@@ -34,7 +34,7 @@
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <link rel="stylesheet" href="./styles.css?v=117" />
+  <link rel="stylesheet" href="./styles.css?v=124" />
   <style>
     /* Mobile-First Viewport, Safe Area & Touch Optimizations */
     html, body {
@@ -102,7 +102,7 @@
           <i data-lucide="camera" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="text-left min-w-0">
-          <div class="font-display font-bold text-sm sm:text-xl leading-none tracking-tight flex items-center gap-1 truncate">
+          <div class="font-display font-bold text-[13px] sm:text-xl leading-none tracking-tight flex items-center gap-1 whitespace-nowrap">
             TẤN <span class="text-pinkdeep">PHOTOBOOTH</span>
             <span class="hidden sm:inline-block text-[10px] bg-butter text-ink px-2 py-0.5 rounded-full border border-ink font-semibold">Y2K</span>
           </div>
@@ -122,19 +122,19 @@
       </nav>
 
       <!-- Right Actions -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button id="btn-open-gallery" title="Album kỷ niệm" class="btn-candy btn-white w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+        <button id="btn-open-gallery" title="Album kỷ niệm" class="btn-candy btn-white !min-h-0 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="images" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Album</span>
         </button>
-        <button id="btn-toggle-music" title="Nhạc nền" class="btn-candy btn-lavender w-11 h-11 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+        <button id="btn-toggle-music" title="Nhạc nền" class="btn-candy btn-lavender !min-h-0 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="music" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Nhạc nền</span>
         </button>
-        <button id="btn-toggle-sound" title="Bật/Tắt âm thanh" class="w-11 h-11 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white border-2 border-ink shadow-[2px_2px_0_#2D1E3E] flex items-center justify-center hover:-translate-y-0.5 transition-transform cursor-pointer">
+        <button id="btn-toggle-sound" title="Bật/Tắt âm thanh" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white border-2 border-ink shadow-[2px_2px_0_#2D1E3E] flex items-center justify-center hover:-translate-y-0.5 transition-transform cursor-pointer">
           <i data-lucide="volume-2" class="w-4 h-4 text-ink"></i>
         </button>
-        <button id="btn-open-admin" title="Quản trị khung" class="btn-candy btn-white w-11 h-11 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
+        <button id="btn-open-admin" title="Quản trị khung" class="btn-candy btn-white !min-h-0 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
           <i data-lucide="shield" class="w-4 h-4 shrink-0"></i>
           <span class="hidden sm:inline">Quản trị</span>
         </button>
@@ -143,10 +143,10 @@
 
     <!-- Symmetrical 4-Step Mobile Bar -->
     <nav class="md:hidden mt-2 max-w-md mx-auto grid grid-cols-4 gap-1 bg-white/85 backdrop-blur-md p-1 rounded-full border border-ink/15 shadow-sm">
-      <button data-nav="home" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">1. Bố cục</button>
-      <button data-nav="booth" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">2. Chụp</button>
-      <button data-nav="select" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">3. Chọn</button>
-      <button data-nav="studio" class="step-pill min-h-[38px] py-1.5 rounded-full text-[11px] font-display font-semibold text-center">4. Khung</button>
+      <button data-nav="home" class="step-pill h-9 flex items-center justify-center rounded-full text-[11px] font-display font-semibold text-center leading-none">1. Bố cục</button>
+      <button data-nav="booth" class="step-pill h-9 flex items-center justify-center rounded-full text-[11px] font-display font-semibold text-center leading-none">2. Chụp</button>
+      <button data-nav="select" class="step-pill h-9 flex items-center justify-center rounded-full text-[11px] font-display font-semibold text-center leading-none">3. Chọn</button>
+      <button data-nav="studio" class="step-pill h-9 flex items-center justify-center rounded-full text-[11px] font-display font-semibold text-center leading-none">4. Khung</button>
     </nav>
   </header>
 
@@ -282,10 +282,10 @@
 
     <!-- ==================== VIEW 2: CAMERA BOOTH ==================== -->
     <section id="view-booth" class="view-section hidden">
-      <div class="grid lg:grid-cols-12 gap-6 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Camera Viewport -->
-        <div class="lg:col-span-8 space-y-4">
-          <div class="glass-card rounded-3xl p-3 sm:p-4">
+        <div class="lg:col-span-8 min-w-0 w-full space-y-4">
+          <div class="glass-card rounded-3xl p-3 sm:p-4 overflow-hidden">
             <!-- Top Camera Controls Bar -->
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex items-center gap-2">
@@ -477,7 +477,7 @@
         </div>
 
         <!-- Right: Captured Shots Tray -->
-        <div class="lg:col-span-4 glass-card rounded-3xl p-4 space-y-4">
+        <div class="lg:col-span-4 min-w-0 w-full glass-card rounded-3xl p-4 space-y-4">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="font-display font-bold text-lg">Ảnh đã chụp</h3>
@@ -524,9 +524,9 @@
 
     <!-- ==================== VIEW 4: FRAME & STICKER STUDIO ==================== -->
     <section id="view-studio" class="view-section hidden">
-      <div class="grid lg:grid-cols-12 gap-6 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Live Interactive Preview Stage -->
-        <div class="lg:col-span-5 flex flex-col items-center">
+        <div class="lg:col-span-5 min-w-0 w-full flex flex-col items-center">
           <div class="glass-card rounded-3xl p-4 sm:p-6 w-full flex flex-col items-center">
             <div class="w-full flex items-center justify-between mb-3">
               <span class="y2k-badge bg-white">Xem trước</span>
@@ -565,7 +565,7 @@
         </div>
 
         <!-- Right: Customization Tabs -->
-        <div class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-5 space-y-4">
+        <div class="lg:col-span-7 min-w-0 w-full glass-card rounded-3xl p-4 sm:p-5 space-y-4">
           <!-- Tab Buttons -->
           <div class="grid grid-cols-5 gap-1 bg-white/80 p-1.5 rounded-2xl border-2 border-ink/10">
             <button data-tab="frames" class="studio-tab py-2.5 rounded-xl font-display font-bold text-[11px] sm:text-sm bg-pinkpop text-white shadow-sm cursor-pointer flex items-center justify-center gap-1"><i data-lucide="layout-grid" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i><span>Khung</span></button>
