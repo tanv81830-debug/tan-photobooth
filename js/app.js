@@ -18,7 +18,7 @@ const state = {
   filterId: 'photoism-orig',
   filterIntensity: 100,
   brightness: 103,
-  skinSmooth: 35,
+  skinSmooth: 100,
   skinWhiten: 25,
   isShooting: false,
   stream: null,
