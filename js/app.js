@@ -2159,7 +2159,11 @@ function setupViralFeatures() {
     img.src = dataUrl;
   };
 
-  $('#duet-modal')?.addEventListener('click', (e) => {
+  const BUILTIN_IDOL_PHOTOS = {
+    'Jack - J97': './assets/idols/jack-j97.jpg',
+  };
+
+  $('#duet-modal')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-idol-name]');
     if (!btn) return;
     const idol = btn.dataset.idolName;
@@ -2169,11 +2173,19 @@ function setupViralFeatures() {
     const sigInput = $('#input-signature');
     if (sigInput) sigInput.value = state.signature;
 
-    // Load saved fixed photo for this Idol if available, otherwise use instant built-in standee
+    // Load saved fixed photo or built-in real Idol photo (with auto background removal), else standee
     let savedPhoto = null;
     try { savedPhoto = localStorage.getItem(pendingIdolKey); } catch {}
-    const dataUrl = savedPhoto || generateIdolStandeeDataUrl(idol, isKr);
-    applyDuetDataUrl(dataUrl, idol);
+    if (savedPhoto) {
+      applyDuetDataUrl(savedPhoto, idol);
+    } else if (BUILTIN_IDOL_PHOTOS[idol]) {
+      const cutoutUrl = window.__removeStickerBg
+        ? await window.__removeStickerBg(BUILTIN_IDOL_PHOTOS[idol], 48)
+        : BUILTIN_IDOL_PHOTOS[idol];
+      applyDuetDataUrl(cutoutUrl, idol);
+    } else {
+      applyDuetDataUrl(generateIdolStandeeDataUrl(idol, isKr), idol);
+    }
   });
 
   $('#input-duet-photo')?.addEventListener('change', async (e) => {
