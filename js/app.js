@@ -274,9 +274,10 @@ function getCurrentFilterCss() {
 function applyCameraFilter() {
   const video = $('#camera-video');
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
-  // On iOS Safari, avoid CSS filter on live <video> to prevent WebKit GPU offset/crash
+  // On iOS Safari, avoid CSS filter on live <video> and lock transform-origin center to prevent offset
   video.style.filter = IS_IOS ? 'none' : getCurrentFilterCss();
-  video.style.transform = state.mirror ? 'scaleX(-1)' : 'scaleX(1)';
+  video.style.transformOrigin = 'center center';
+  video.style.transform = state.mirror ? 'scaleX(-1)' : 'none';
   $('#active-filter-tag').textContent = f.name;
   // Sync thumbnails in captured tray with active filter
   $$('#captured-tray img').forEach((img) => { img.style.filter = getCurrentFilterCss(); });
@@ -430,17 +431,20 @@ function runCountdownWithLiveBurst(seconds) {
     activeCountdownResolve = resolve;
 
     const burst = [];
-    activeBurstTimer = setInterval(() => {
-      if (state.view !== 'booth') {
-        cancelActiveCountdown();
-        return;
-      }
-      const f = captureFrameFromVideo(true);
-      if (f) {
-        burst.push(f);
-        if (burst.length > 14) burst.shift(); // keep last ~1.8s of live motion
-      }
-    }, 130);
+    // Disable live burst capture on iOS Safari so Auto-Shoot never stalls or glitches the camera
+    if (!IS_IOS) {
+      activeBurstTimer = setInterval(() => {
+        if (state.view !== 'booth') {
+          cancelActiveCountdown();
+          return;
+        }
+        const f = captureFrameFromVideo(true);
+        if (f) {
+          burst.push(f);
+          if (burst.length > 14) burst.shift(); // keep last ~1.8s of live motion
+        }
+      }, 130);
+    }
 
     let remaining = seconds;
     const tick = () => {
@@ -2009,6 +2013,11 @@ async function init() {
 
 // ==================== VIRAL FEATURES: RING-LIGHT, POSE GUIDE, VOICE SHUTTER, SECRET QR ====================
 function setupViralFeatures() {
+  // Hide Video Photo Live button on iPhone Safari (disabled for 100% smooth Auto-Shoot)
+  if (IS_IOS) {
+    $('#btn-download-video')?.classList.add('hidden');
+  }
+
   // 1. Secret QR Message Reveal on URL ?msg=...
   const params = new URLSearchParams(window.location.search);
   const incomingMsg = params.get('msg');
