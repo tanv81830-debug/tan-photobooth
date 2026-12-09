@@ -21,6 +21,8 @@ const state = {
   skinSmooth: 100,
   skinWhiten: 45,
   cameraFx: 'sparkle', // none | sparkle | hearts | snow | prism
+  roomBlurOn: false,
+  challengeModeOn: false,
   isShooting: false,
   stream: null,
 
@@ -297,6 +299,18 @@ function captureFrameFromVideo(lowRes = false) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     ctx.fillStyle = `rgba(255, 245, 250, ${(whiten * 0.30).toFixed(3)})`;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.restore();
+  }
+
+  // Bake Portrait Room Blur edge softness if enabled
+  if (state.roomBlurOn) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const radial = ctx.createRadialGradient(c.width / 2, c.height / 2, c.width * 0.25, c.width / 2, c.height / 2, c.width * 0.65);
+    radial.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    radial.addColorStop(1, 'rgba(255, 245, 250, 0.22)');
+    ctx.fillStyle = radial;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.restore();
   }
@@ -2277,6 +2291,107 @@ function setupViralFeatures() {
     };
     requestAnimationFrame(drawFxFrame);
   }
+
+  // 12. Portrait Room Blur Toggle
+  $('#btn-room-blur')?.addEventListener('click', () => {
+    state.roomBlurOn = !state.roomBlurOn;
+    $('#room-blur-overlay')?.classList.toggle('hidden', !state.roomBlurOn);
+    $('#btn-room-blur')?.classList.toggle('bg-butter', state.roomBlurOn);
+    sound.playPop();
+    showToast(state.roomBlurOn ? 'Đã bật làm mờ phông nền phòng.' : 'Đã tắt làm mờ phông nền.', 'info');
+  });
+
+  // 13. Random Group/Couple Challenge Cards
+  const challenges = [
+    'Cả nhóm cùng tạo 1 trái tim lớn!',
+    'Tất cả cùng làm mặt xấu trong 3 giây!',
+    'Người bên trái dựa vai người bên phải!',
+    'Nhìn sang người bên cạnh và cười thật tươi!',
+    'Tạo dáng kiểu bìa tạp chí cực sang chảnh!',
+    'Cùng giơ tay chữ V che 1 mắt!',
+    'Giả vờ đang bất ngờ trước camera!',
+    'Chống cằm dễ thương nhìn thẳng ống kính!',
+  ];
+  const pickNextChallenge = () => {
+    const el = $('#challenge-card-text');
+    if (el) {
+      el.textContent = `Thử thách: ${challenges[Math.floor(Math.random() * challenges.length)]}`;
+    }
+  };
+  $('#btn-challenge-mode')?.addEventListener('click', () => {
+    state.challengeModeOn = !state.challengeModeOn;
+    $('#challenge-card-overlay')?.classList.toggle('hidden', !state.challengeModeOn);
+    $('#btn-challenge-mode')?.classList.toggle('bg-butter', state.challengeModeOn);
+    if (state.challengeModeOn) pickNextChallenge();
+    sound.playPop();
+  });
+  $('#btn-next-challenge')?.addEventListener('click', () => {
+    pickNextChallenge();
+    sound.playPop();
+  });
+
+  // 14. Y2K Text Bubble / Caption Sticker Creator
+  $('#btn-add-text-bubble')?.addEventListener('click', () => {
+    const input = $('#input-text-bubble');
+    const style = $('#select-bubble-style')?.value || 'pink';
+    const text = (input?.value || '').trim();
+    if (!text) {
+      showToast('Hãy nhập nội dung chữ trước khi thêm!', 'info');
+      return;
+    }
+    const palette = {
+      pink: { bg: '#FF85B3', text: '#FFFFFF', border: '#2D1E3E' },
+      white: { bg: '#FFFFFF', text: '#2D1E3E', border: '#2D1E3E' },
+      butter: { bg: '#FFE58F', text: '#2D1E3E', border: '#2D1E3E' },
+      lavender: { bg: '#C7A6FF', text: '#FFFFFF', border: '#2D1E3E' },
+    }[style] || { bg: '#FF85B3', text: '#FFFFFF', border: '#2D1E3E' };
+
+    const tc = document.createElement('canvas');
+    const tctx = tc.getContext('2d');
+    tctx.font = '700 44px "Fredoka", sans-serif';
+    const tw = Math.ceil(tctx.measureText(text).width);
+    tc.width = tw + 76;
+    tc.height = 104;
+    tctx.font = '700 44px "Fredoka", sans-serif';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+
+    // Pill shadow + fill + border
+    const r = 42;
+    const drawPill = (ox, oy) => {
+      tctx.beginPath();
+      tctx.roundRect(10 + ox, 10 + oy, tc.width - 24, tc.height - 24, r);
+      tctx.closePath();
+    };
+    drawPill(5, 5);
+    tctx.fillStyle = palette.border;
+    tctx.fill();
+
+    drawPill(0, 0);
+    tctx.fillStyle = palette.bg;
+    tctx.fill();
+    tctx.lineWidth = 5;
+    tctx.strokeStyle = palette.border;
+    tctx.stroke();
+
+    tctx.fillStyle = palette.text;
+    tctx.fillText(text, (tc.width - 4) / 2, (tc.height - 4) / 2 + 2);
+
+    const id = `txt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    state.stickers.push({
+      id,
+      imgSrc: tc.toDataURL('image/png'),
+      xPct: 0.5,
+      yPct: 0.35 + Math.random() * 0.25,
+      size: 46,
+      rotation: -4 + Math.random() * 8,
+    });
+    state.selectedStickerId = id;
+    renderStickerLayer();
+    if (input) input.value = '';
+    sound.playPop();
+    showToast('Đã thêm nhãn dán chữ lên ảnh!', 'success');
+  });
 }
 
 function saveToLocalGallery(exportCanvas) {
