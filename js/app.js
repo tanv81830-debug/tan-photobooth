@@ -3,7 +3,7 @@ import { sound } from './sound.js?v=113';
 import { getAllCustomFrames, saveCustomFrame, deleteCustomFrame, getAllCustomStickers, saveCustomSticker, deleteCustomSticker } from './storage.js?v=113';
 import { LAYOUTS, FILTERS, COLOR_SWATCHES, PATTERNS, BUILTIN_FRAMES, FRAME_CATEGORIES } from './frames.js?v=126';
 import { SVG_STICKERS, STICKER_CATEGORIES } from './stickers.js?v=113';
-import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=126';
+import { renderPhotoboothCanvas, generateSamplePhotos, exportPhotoLiveVideo, exportStory916 } from './canvasRenderer.js?v=133';
 
 const ADMIN_PIN = '1234';
 
@@ -1605,7 +1605,7 @@ function bindEvents() {
           : Array.from({ length: layout.requiredPhotos }, (_, i) => i);
       const selectedBursts = indices.map((i) => state.liveBursts[i] || []);
 
-      const { url: videoUrl, ext } = await exportPhotoLiveVideo({
+      const { url: videoUrl, blob: videoBlob, ext, mimeType } = await exportPhotoLiveVideo({
         layoutId: state.layoutId,
         photos: getSelectedPhotosList(),
         liveBursts: selectedBursts,
@@ -1623,12 +1623,27 @@ function bindEvents() {
         },
       });
 
-      const a = document.createElement('a');
-      a.href = videoUrl;
-      a.download = `TanPhotobooth-PhotoLive-${Date.now()}.${ext}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(videoUrl), 5000);
-      showToast(`Đã tải Video Photo Live (.${ext}).`, 'success');
+      const fileName = `TanPhotobooth-PhotoLive-${Date.now()}.${ext}`;
+      let shared = false;
+      if (IS_IOS && videoBlob && navigator.canShare) {
+        try {
+          const videoFile = new File([videoBlob], fileName, { type: mimeType || 'video/mp4' });
+          if (navigator.canShare({ files: [videoFile] })) {
+            await navigator.share({ title: 'Tấn Photobooth Photo Live', files: [videoFile] });
+            shared = true;
+          }
+        } catch {
+          // Fallback to direct download below
+        }
+      }
+      if (!shared) {
+        const a = document.createElement('a');
+        a.href = videoUrl;
+        a.download = fileName;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(videoUrl), 8000);
+      showToast(`Đã xuất Video Photo Live (.${ext})!`, 'success');
     } catch {
       showToast('Trình duyệt không hỗ trợ xuất video Photo Live!', 'error');
     } finally {

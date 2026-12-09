@@ -951,22 +951,31 @@ export async function exportPhotoLiveVideo(options) {
   }
 
   const stream = canvas.captureStream(24);
-  const candidates = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'];
+  // Prioritize MP4 (H.264) for native iPhone Safari & Android Gallery compatibility
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4',
+    'video/webm;codecs=vp8',
+    'video/webm;codecs=vp9',
+    'video/webm',
+  ];
   const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
-  const recorderOptions = mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 };
+  const recorderOptions = mimeType ? { mimeType, videoBitsPerSecond: 3000000 } : { videoBitsPerSecond: 3000000 };
   const recorder = new MediaRecorder(stream, recorderOptions);
-  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+  const actualMime = mimeType || recorder.mimeType || 'video/mp4';
+  const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
   const chunks = [];
   recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
   const donePromise = new Promise((resolve) => {
     recorder.onstop = () => {
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      resolve({ url: URL.createObjectURL(blob), ext });
+      const blob = new Blob(chunks, { type: actualMime });
+      resolve({ url: URL.createObjectURL(blob), blob, ext, mimeType: actualMime });
     };
   });
 
-  recorder.start();
+  // Pass timeslice (200ms) so iOS Safari flushes chunks reliably
+  recorder.start(200);
 
   const totalTicks = 28; // ~3.5 seconds at ~8fps update (recorded smoothly at 24fps)
   for (let tick = 0; tick < totalTicks; tick++) {
