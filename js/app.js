@@ -157,76 +157,88 @@ function setView(viewName) {
 }
 
 // ==================== CAMERA BOOTH ====================
+let isStartingCamera = false;
 async function startCamera(forceRestart = false) {
+  if (isStartingCamera) return;
   if (state.stream && !forceRestart) return;
+  isStartingCamera = true;
   if (forceRestart) stopCamera();
 
   const video = $('#camera-video');
   const fallback = $('#camera-fallback');
   const errEl = $('#camera-error-msg');
 
-  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    fallback.classList.remove('hidden');
-    if (errEl) {
-      errEl.textContent = 'Trình duyệt yêu cầu kết nối HTTPS để mở Camera trên điện thoại. Hãy mở link https://tan-photobooth.onrender.com hoặc tải ảnh từ máy lên!';
-    }
-    return;
-  }
-
-  // 3-tier flexible getUserMedia fallback to prevent OverconstrainedError on iOS/Android
-  const attempts = [
-    { video: { facingMode: { ideal: state.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false },
-    { video: { facingMode: state.facingMode }, audio: false },
-    { video: true, audio: false },
-  ];
-
-  let stream = null;
-  let lastErr = null;
-  for (const constraints of attempts) {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia(constraints);
-      break;
-    } catch (err) {
-      lastErr = err;
-      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'NotFoundError') {
-        break;
-      }
-    }
-  }
-
-  if (!stream) {
-    fallback.classList.remove('hidden');
-    if (errEl) {
-      if (lastErr?.name === 'NotAllowedError' || lastErr?.name === 'PermissionDeniedError') {
-        errEl.textContent = 'Bạn đã chặn quyền Camera. Hãy vào Cài đặt trình duyệt (biểu tượng ổ khóa trên thanh địa chỉ) → Cho phép Camera rồi bấm Thử mở lại!';
-      } else if (lastErr?.name === 'NotFoundError' || lastErr?.name === 'DevicesNotFoundError') {
-        errEl.textContent = 'Không tìm thấy Camera trên thiết bị này. Bạn vẫn có thể tải ảnh từ thư viện máy lên để ghép khung cực xinh!';
-      } else {
-        errEl.textContent = 'Không thể khởi động Camera (có thể đang được ứng dụng khác sử dụng). Hãy đóng app khác và bấm Thử mở lại, hoặc tải ảnh từ máy!';
-      }
-    }
-    return;
-  }
-
-  state.stream = stream;
-  video.playsInline = true;
-  video.setAttribute('playsinline', 'true');
-  video.setAttribute('webkit-playsinline', 'true');
-  video.muted = true;
-  video.autoplay = true;
-  video.srcObject = stream;
   try {
-    await new Promise((resolve) => {
-      if (video.readyState >= 1) return resolve();
-      video.onloadedmetadata = () => resolve();
-      setTimeout(resolve, 1200);
-    });
-    await video.play();
-  } catch {
-    // Ignore autoplay interruption if user switched tabs quickly
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      fallback.classList.remove('hidden');
+      if (errEl) {
+        errEl.textContent = 'Trình duyệt yêu cầu kết nối HTTPS để mở Camera trên điện thoại. Hãy mở link https://tan-photobooth.onrender.com hoặc tải ảnh từ máy lên!';
+      }
+      return;
+    }
+
+    // On iOS Safari, use simple facingMode first to avoid hardware renegotiation errors
+    const attempts = IS_IOS
+      ? [
+          { video: { facingMode: state.facingMode }, audio: false },
+          { video: true, audio: false },
+        ]
+      : [
+          { video: { facingMode: { ideal: state.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false },
+          { video: { facingMode: state.facingMode }, audio: false },
+          { video: true, audio: false },
+        ];
+
+    let stream = null;
+    let lastErr = null;
+    for (const constraints of attempts) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'NotFoundError') {
+          break;
+        }
+      }
+    }
+
+    if (!stream) {
+      fallback.classList.remove('hidden');
+      if (errEl) {
+        if (lastErr?.name === 'NotAllowedError' || lastErr?.name === 'PermissionDeniedError') {
+          errEl.textContent = 'Bạn đã chặn quyền Camera. Hãy vào Cài đặt trình duyệt (biểu tượng ổ khóa trên thanh địa chỉ) → Cho phép Camera rồi bấm Thử mở lại!';
+        } else if (lastErr?.name === 'NotFoundError' || lastErr?.name === 'DevicesNotFoundError') {
+          errEl.textContent = 'Không tìm thấy Camera trên thiết bị này. Bạn vẫn có thể tải ảnh từ thư viện máy lên để ghép khung cực xinh!';
+        } else {
+          errEl.textContent = 'Không thể khởi động Camera (có thể đang được ứng dụng khác sử dụng). Hãy đóng app khác và bấm Thử mở lại, hoặc tải ảnh từ máy!';
+        }
+      }
+      return;
+    }
+
+    state.stream = stream;
+    video.playsInline = true;
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+    video.muted = true;
+    video.autoplay = true;
+    video.srcObject = stream;
+    try {
+      await new Promise((resolve) => {
+        if (video.readyState >= 1) return resolve();
+        video.onloadedmetadata = () => resolve();
+        setTimeout(resolve, 1200);
+      });
+      await video.play();
+    } catch {
+      // Ignore autoplay interruption
+    }
+    fallback.classList.add('hidden');
+    applyCameraFilter();
+  } finally {
+    isStartingCamera = false;
   }
-  fallback.classList.add('hidden');
-  applyCameraFilter();
 }
 
 function stopCamera() {
@@ -262,7 +274,8 @@ function getCurrentFilterCss() {
 function applyCameraFilter() {
   const video = $('#camera-video');
   const f = FILTERS.find((x) => x.id === state.filterId) || FILTERS[0];
-  video.style.filter = getCurrentFilterCss();
+  // On iOS Safari, avoid CSS filter on live <video> to prevent WebKit GPU offset/crash
+  video.style.filter = IS_IOS ? 'none' : getCurrentFilterCss();
   video.style.transform = state.mirror ? 'scaleX(-1)' : 'scaleX(1)';
   $('#active-filter-tag').textContent = f.name;
   // Sync thumbnails in captured tray with active filter
@@ -288,7 +301,8 @@ function captureFrameFromVideo(lowRes = false) {
   }
 
   const c = document.createElement('canvas');
-  c.width = lowRes ? 480 : Math.min(1280, sw);
+  const maxW = lowRes ? 420 : (IS_IOS ? 960 : 1280);
+  c.width = Math.min(maxW, sw);
   c.height = Math.round(c.width / targetRatio);
   const ctx = c.getContext('2d');
 
@@ -298,10 +312,10 @@ function captureFrameFromVideo(lowRes = false) {
   }
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
 
-  // TikTok / iPhone Beauty: Skin-Tone Masked Surface Blur (iOS Safari safe!)
+  // TikTok / iPhone Beauty: Skin-Tone Masked Surface Blur (skip heavy pixel loop on lowRes burst frames so iOS never freezes!)
   const smooth = Math.max(0, Math.min(100, state.skinSmooth || 0)) / 100;
   const whiten = Math.max(0, Math.min(100, state.skinWhiten || 0)) / 100;
-  if (smooth > 0) {
+  if (smooth > 0 && !lowRes) {
     try {
       const blurCanvas = document.createElement('canvas');
       blurCanvas.width = c.width;
